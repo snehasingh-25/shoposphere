@@ -9,6 +9,11 @@ import { getPriceRange, getRecommendationsForProduct } from "../utils/recommenda
 import { productListRateLimiter } from "../utils/rateLimit.js";
 import { DEFAULT_CUSTOMIZATION_SETTINGS, normalizeCustomizationSettings } from "../utils/customization.js";
 import { attachReviewStatsToProducts, withReviewStats } from "../utils/reviewStats.js";
+import {
+  DEFAULT_HARDPRINT_VIDEO_URL,
+  hardprintFieldsFromRequest,
+  normalizeHardprintVideoUrl,
+} from "../utils/hardprintVideo.js";
 
 const router = express.Router();
 const COLOR_UPLOAD_TOKEN_PREFIX = "__COLOR_UPLOAD_";
@@ -93,6 +98,7 @@ function normalizeProductResponse(p) {
     isAnimeFrame: Boolean(p.isAnimeFrame),
     isActive: p.isActive !== false,
     showHardprintVideo: Boolean(p.showHardprintVideo),
+    hardprintVideoUrl: p.hardprintVideoUrl || null,
     beforeImage: p.beforeImage || null,
     afterImage: p.afterImage || null,
     returnExchangeInfo: p.returnExchangeInfo || null,
@@ -521,28 +527,46 @@ router.get("/:id/reviews", async (req, res) => {
   }
 });
 
-// Bulk set which products show the shared hard-print video (Admin only)
+// Bulk set which products show a hang tutorial clip (Admin only)
 router.put("/hardprint-video/selection", requireRole("admin"), async (req, res) => {
   try {
-    const raw = req.body?.productIds;
-    const productIds = (Array.isArray(raw) ? raw : parseJsonArray(raw))
+    const selectionsRaw = req.body?.selections;
+    const selections = Array.isArray(selectionsRaw)
+      ? selectionsRaw
+          .map((row) => ({
+            productId: Number(row?.productId),
+            videoUrl: normalizeHardprintVideoUrl(row?.videoUrl) || DEFAULT_HARDPRINT_VIDEO_URL,
+          }))
+          .filter((row) => Number.isInteger(row.productId) && row.productId > 0)
+      : [];
+
+    const legacyRaw = req.body?.productIds;
+    const legacyIds = (Array.isArray(legacyRaw) ? legacyRaw : parseJsonArray(legacyRaw))
       .map((id) => Number(id))
       .filter((id) => Number.isInteger(id) && id > 0);
+
+    const rows =
+      selections.length > 0
+        ? selections
+        : legacyIds.map((productId) => ({
+            productId,
+            videoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
+          }));
 
     invalidateCache("/products");
     invalidateCache("/anime-frames");
 
     await prisma.$transaction(async (tx) => {
-      await tx.product.updateMany({ data: { showHardprintVideo: false } });
-      if (productIds.length > 0) {
-        await tx.product.updateMany({
-          where: { id: { in: productIds } },
-          data: { showHardprintVideo: true },
+      await tx.product.updateMany({ data: { showHardprintVideo: false, hardprintVideoUrl: null } });
+      for (const row of rows) {
+        await tx.product.update({
+          where: { id: row.productId },
+          data: { showHardprintVideo: true, hardprintVideoUrl: row.videoUrl },
         });
       }
     });
 
-    res.json({ success: true, count: productIds.length });
+    res.json({ success: true, count: rows.length });
   } catch (error) {
     console.error("Hardprint video selection error:", error);
     res.status(500).json({ error: error.message || "Failed to update selection" });
@@ -614,6 +638,7 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       beforeImageUrl,
       afterImageUrl,
       showHardprintVideo,
+      hardprintVideoUrl,
     } = req.body;
 
     let finalBeforeImage = beforeImageUrl ? String(beforeImageUrl).trim() : null;
@@ -626,7 +651,12 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       finalAfterImage = await getImageUrl(req.files.afterImage[0]);
     }
 
-    const showHardprintVideoFlag = showHardprintVideo === "true" || showHardprintVideo === true;
+    const hardprintFields = hardprintFieldsFromRequest({
+      showHardprintVideo,
+      hardprintVideoUrl,
+      existingShow: false,
+      existingUrl: null,
+    });
 
     // Upload images — Sharp → WebP → Cloudinary; collect ImageMeta objects
     const imageFiles = req.files?.images || [];
@@ -736,7 +766,8 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
           afterImage: finalAfterImage,
           returnExchangeInfo: returnExchangeInfo ? String(returnExchangeInfo).trim() : null,
           animeSeries: animeSeries ? String(animeSeries).trim() : null,
-          showHardprintVideo: showHardprintVideoFlag,
+          showHardprintVideo: hardprintFields.showHardprintVideo,
+          hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
           categories: {
             create: categoryIdsArray.map((categoryId) => ({
               categoryId: Number(categoryId),
@@ -854,6 +885,7 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       removeBeforeImage,
       removeAfterImage,
       showHardprintVideo,
+      hardprintVideoUrl,
     } = req.body;
 
     const existingProduct = await prisma.product.findUnique({
@@ -957,6 +989,12 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
 
     const categoryIdsArray = parseJsonArray(categoryIds);
     const productId = Number(req.params.id);
+    const hardprintFields = hardprintFieldsFromRequest({
+      showHardprintVideo,
+      hardprintVideoUrl,
+      existingShow: existingProduct.showHardprintVideo,
+      existingUrl: existingProduct.hardprintVideoUrl,
+    });
 
     const product = await prisma.$transaction(async (tx) => {
       await tx.productVariant.deleteMany({ where: { productId } });
@@ -994,10 +1032,8 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
           afterImage: finalAfterImage,
           returnExchangeInfo: returnExchangeInfo !== undefined ? (returnExchangeInfo ? String(returnExchangeInfo).trim() : null) : existingProduct.returnExchangeInfo,
           animeSeries: animeSeries !== undefined ? (animeSeries ? String(animeSeries).trim() : null) : existingProduct.animeSeries,
-          showHardprintVideo:
-            showHardprintVideo !== undefined
-              ? showHardprintVideo === "true" || showHardprintVideo === true
-              : existingProduct.showHardprintVideo,
+          showHardprintVideo: hardprintFields.showHardprintVideo,
+          hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
           categories: {
             create: categoryIdsArray.map((categoryId) => ({
               categoryId: Number(categoryId),

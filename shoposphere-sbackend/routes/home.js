@@ -3,6 +3,7 @@ import prisma from "../prisma.js";
 import { cacheMiddleware } from "../utils/cache.js";
 import { publicBrowseRateLimiter } from "../utils/rateLimit.js";
 import { getReviewStatsMap, withReviewStats } from "../utils/reviewStats.js";
+import { ANIME_FRAMES_CATEGORY_SLUG } from "../utils/animeFrameBundle.js";
 
 const router = express.Router();
 
@@ -122,7 +123,11 @@ router.get("/", publicBrowseRateLimiter, cacheMiddleware(5 * 60 * 1000), async (
   try {
     const [categories, animeCategories, products, reels] = await Promise.all([
       prisma.category.findMany({
-        where: { parentId: null, isActive: true },
+        where: {
+          parentId: null,
+          isActive: true,
+          slug: { not: ANIME_FRAMES_CATEGORY_SLUG },
+        },
         select: {
           id: true,
           name: true,

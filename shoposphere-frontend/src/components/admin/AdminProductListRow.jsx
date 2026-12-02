@@ -21,6 +21,7 @@ function parseImages(product) {
  * @param {(id: number) => void} props.onDelete
  * @param {boolean} [props.isDragging]
  * @param {boolean} [props.showKeywordTags]
+ * @param {boolean} [props.showActions] — row action buttons (default true)
  */
 export default function AdminProductListRow({
   product,
@@ -30,6 +31,7 @@ export default function AdminProductListRow({
   onDelete,
   isDragging = false,
   showKeywordTags = false,
+  showActions = true,
 }) {
   const images = parseImages(product);
   const thumbSrc = firstProductImageUrl(product);
@@ -132,6 +134,7 @@ export default function AdminProductListRow({
         </div>
       </div>
 
+      {showActions ? (
       <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
         <button
           type="button"
@@ -169,6 +172,18 @@ export default function AdminProductListRow({
           Delete
         </button>
       </div>
+      ) : onEdit ? (
+        <div className="flex shrink-0">
+          <button
+            type="button"
+            onClick={() => onEdit(product)}
+            className="px-3 py-1.5 rounded-lg text-sm font-semibold transition"
+            style={{ backgroundColor: "oklch(92% .04 340)", color: "oklch(20% .02 340)" }}
+          >
+            Edit
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

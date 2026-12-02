@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 
 .env
+
+# Generated web hang tutorials (large binaries)
+optimized-hang-videos/

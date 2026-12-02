@@ -1,11 +1,26 @@
-Upload your hang tutorial video here as:
+Hang tutorial videos (hard print / hang frame):
 
-  hang-frame.mp4
+  descko 05.mp4
+  descko 09.mp4
+  descko 01.mp4
+  descko 02.mp4
 
-This folder is copied to dist/videos/ on build. On Hostinger, the file must end up at:
+This folder is copied to dist/videos/ on build. On Hostinger, place them at:
 
-  public_html/videos/hang-frame.mp4
+  public_html/videos/descko 05.mp4
+  (same folder for all four files)
 
-Do not use paths with spaces (e.g. "Hard printed videos") — the SPA may serve index.html instead of the video.
+URLs used by the site (encoded spaces):
 
-Verify in the browser: open /videos/hang-frame.mp4 and confirm the video plays (not the shop homepage).
+  /videos/descko%2005.mp4
+  /videos/descko%2009.mp4
+  /videos/descko%2001.mp4
+  /videos/descko%2002.mp4
+
+The old single file hang-frame.mp4 is no longer used — remove it if you still have it.
+
+Verify in the browser: each URL must play the video file, not the shop homepage.
+
+Performance: source files should be web-optimized (faststart + ~2.5 Mbps), not 60MB+ exports.
+Run from shoposphere-frontend:  bash scripts/optimize-hang-videos.sh "descko 05.mp4" ...
+Upload the .web.mp4 outputs to Hostinger using the original filenames.

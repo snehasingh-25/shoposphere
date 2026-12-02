@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import Categories from "../components/Categories";
 import ProductCard from "../components/ProductCard";
 import { FilterSortButtonRow } from "../components/FilterSortButtons";
-import { categoryDisplayName } from "../utils/categoryDisplayName";
+import { categoryDisplayName, isHiddenShopCategory } from "../utils/categoryDisplayName";
 
 const SORT_OPTIONS = [
   { value: "default", label: "Featured" },
@@ -414,7 +414,9 @@ export default function CategoriesPage() {
     fetch(`${API}/categories`)
       .then((res) => res.json())
       .then((categoriesData) => {
-        const allCats = Array.isArray(categoriesData) ? categoriesData : [];
+        const allCats = (Array.isArray(categoriesData) ? categoriesData : []).filter(
+          (c) => !isHiddenShopCategory(c)
+        );
         setCategories(allCats);
 
         if (slug) {

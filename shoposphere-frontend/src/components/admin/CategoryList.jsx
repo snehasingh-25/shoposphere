@@ -1,25 +1,35 @@
-import { API } from "../../api";
+import { useState } from "react";
 import { useToast } from "../../context/ToastContext";
 import OrderableList from "./OrderableList";
 import { optimizeCloudinaryUrl } from "../../utils/imageUrl";
+import CategoryBlockedDeleteModal from "./CategoryBlockedDeleteModal";
+import { deleteCategoryRequest, isCategoryBlockedByProducts } from "../../utils/adminCategoryDelete";
 
-export default function CategoryList({ categories, onEdit, onDelete, onAddSubcategory }) {
+export default function CategoryList({ categories, onEdit, onDelete, onAddSubcategory, onEditProduct }) {
   const toast = useToast();
+  const [blockedDeleteCategory, setBlockedDeleteCategory] = useState(null);
 
-  const handleDelete = async (categoryId) => {
-    if (!confirm("Are you sure you want to delete this category?")) return;
+  const handleDelete = async (category) => {
+    if (!confirm(`Are you sure you want to delete "${category.name}"?`)) return;
+
+    const linkedCount = category._count?.products || 0;
+    if (linkedCount > 0) {
+      setBlockedDeleteCategory(category);
+      return;
+    }
 
     try {
-      const res = await fetch(`${API}/categories/${categoryId}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
+      const { ok, data } = await deleteCategoryRequest(category.id);
 
-      if (res.ok) {
+      if (ok) {
         toast.success("Category deleted");
-        onDelete();
+        onDelete?.();
+      } else if (isCategoryBlockedByProducts(data)) {
+        setBlockedDeleteCategory({
+          ...category,
+          _count: { ...category._count, products: data.productsCount ?? linkedCount },
+        });
       } else {
-        const data = await res.json();
         toast.error(data.error || data.message || "Failed to delete category");
       }
     } catch (error) {
@@ -132,7 +142,7 @@ export default function CategoryList({ categories, onEdit, onDelete, onAddSubcat
         </button>
         <button
           type="button"
-          onClick={() => handleDelete(category.id)}
+          onClick={() => handleDelete(category)}
           className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-sm font-semibold hover:bg-red-600 transition"
         >
           Delete
@@ -172,6 +182,23 @@ export default function CategoryList({ categories, onEdit, onDelete, onAddSubcat
 
   return (
     <div className="space-y-6">
+      {blockedDeleteCategory ? (
+        <CategoryBlockedDeleteModal
+          category={blockedDeleteCategory}
+          allCategories={categories}
+          onClose={() => setBlockedDeleteCategory(null)}
+          onSuccess={onDelete}
+          onEditProduct={
+            onEditProduct
+              ? (product) => {
+                  setBlockedDeleteCategory(null);
+                  onEditProduct(product);
+                }
+              : undefined
+          }
+        />
+      ) : null}
+
       <OrderableList
         items={mainCategories}
         onReorder={() => onDelete && onDelete()}

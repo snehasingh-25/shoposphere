@@ -111,6 +111,7 @@ model Product {
   returnExchangeInfo  String?        @db.Text
   animeSeries         String?        @db.VarChar(191)
   showHardprintVideo  Boolean        @default(false)
+  hardprintVideoUrl   String?        @db.VarChar(500)
 
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt

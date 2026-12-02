@@ -4,6 +4,7 @@ import upload, { getImageUrl } from "../utils/upload.js";
 import prisma from "../prisma.js";
 import { cacheMiddleware, invalidateCache } from "../utils/cache.js";
 import { validateCategoryParent, assertSlugUniqueForCategory } from "../utils/categoryHierarchy.js";
+import { ANIME_FRAMES_CATEGORY_SLUG } from "../utils/animeFrameBundle.js";
 
 const router = express.Router();
 
@@ -55,7 +56,11 @@ router.get("/", cacheMiddleware(5 * 60 * 1000), async (req, res) => {
 
     const categoryWhere = forAdmin
       ? {}
-      : { parentId: null, isActive: true };
+      : {
+          parentId: null,
+          isActive: true,
+          slug: { not: ANIME_FRAMES_CATEGORY_SLUG },
+        };
 
     const categoryQuery = {
       where: categoryWhere,
@@ -184,6 +189,147 @@ router.get("/by-slug/:slug", async (req, res) => {
     res.json(category);
   } catch (error) {
     console.error("Error fetching category by slug:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+function summarizeProductForAdmin(p) {
+  let images = [];
+  try {
+    images = p.images ? JSON.parse(p.images) : [];
+  } catch {
+    images = [];
+  }
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    images,
+    order: p.order,
+    categories: (p.categories || []).map((pc) => ({
+      ...pc.category,
+      categoryId: pc.categoryId,
+    })),
+  };
+}
+
+// List products linked to a category (admin — for delete / reassign flow)
+router.get("/:id/products", requireRole("admin"), async (req, res) => {
+  try {
+    const categoryId = Number(req.params.id);
+    if (!Number.isFinite(categoryId)) {
+      return res.status(400).json({ message: "Invalid category id" });
+    }
+
+    const category = await prisma.category.findUnique({
+      where: { id: categoryId },
+      select: { id: true, name: true, slug: true },
+    });
+    if (!category) {
+      return res.status(404).json({ message: "Category not found" });
+    }
+
+    const products = await prisma.product.findMany({
+      where: { categories: { some: { categoryId } } },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
+      include: {
+        categories: { include: { category: { select: { id: true, name: true, slug: true } } } },
+      },
+    });
+
+    res.json({
+      category,
+      products: products.map(summarizeProductForAdmin),
+      count: products.length,
+    });
+  } catch (error) {
+    console.error("List category products error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Reassign products from one category to another (admin)
+router.post("/:id/reassign-products", requireRole("admin"), async (req, res) => {
+  try {
+    const sourceCategoryId = Number(req.params.id);
+    const targetCategoryId = Number(req.body?.targetCategoryId);
+    const productIdsRaw = req.body?.productIds;
+
+    if (!Number.isFinite(sourceCategoryId)) {
+      return res.status(400).json({ message: "Invalid category id" });
+    }
+    if (!Number.isFinite(targetCategoryId)) {
+      return res.status(400).json({ message: "targetCategoryId is required" });
+    }
+    if (targetCategoryId === sourceCategoryId) {
+      return res.status(400).json({ message: "Choose a different target category" });
+    }
+
+    const [source, target] = await Promise.all([
+      prisma.category.findUnique({ where: { id: sourceCategoryId } }),
+      prisma.category.findUnique({ where: { id: targetCategoryId } }),
+    ]);
+    if (!source) {
+      return res.status(404).json({ message: "Source category not found" });
+    }
+    if (!target) {
+      return res.status(404).json({ message: "Target category not found" });
+    }
+
+    const productIds = Array.isArray(productIdsRaw)
+      ? productIdsRaw.map(Number).filter((n) => Number.isFinite(n))
+      : null;
+
+    const links = await prisma.productCategory.findMany({
+      where: {
+        categoryId: sourceCategoryId,
+        ...(productIds?.length ? { productId: { in: productIds } } : {}),
+      },
+      include: {
+        product: {
+          include: { categories: true },
+        },
+      },
+    });
+
+    if (!links.length) {
+      return res.status(400).json({ message: "No products are linked to this category" });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      for (const link of links) {
+        const { productId } = link;
+        const alreadyHasTarget = link.product.categories.some((pc) => pc.categoryId === targetCategoryId);
+
+        await tx.productCategory.delete({
+          where: {
+            productId_categoryId: { productId, categoryId: sourceCategoryId },
+          },
+        });
+
+        if (!alreadyHasTarget) {
+          await tx.productCategory.create({
+            data: { productId, categoryId: targetCategoryId },
+          });
+        }
+      }
+    });
+
+    invalidateCache("/categories");
+    invalidateCache("/home");
+    invalidateCache("/products");
+
+    const remaining = await prisma.product.count({
+      where: { categories: { some: { categoryId: sourceCategoryId } } },
+    });
+
+    res.json({
+      message: `Reassigned ${links.length} product(s) to "${target.name}"`,
+      reassignedCount: links.length,
+      remainingOnCategory: remaining,
+    });
+  } catch (error) {
+    console.error("Reassign category products error:", error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -409,7 +555,10 @@ router.delete("/:id", requireRole("admin"), async (req, res) => {
 
     if (productsCount > 0) {
       return res.status(400).json({
-        message: `Cannot delete category. ${productsCount} product(s) are still using this category. Please delete or reassign the products first.`,
+        code: "CATEGORY_HAS_PRODUCTS",
+        categoryId,
+        productsCount,
+        message: `Cannot delete category. ${productsCount} product(s) are still using this category. Reassign those products to another category first.`,
       });
     }
 

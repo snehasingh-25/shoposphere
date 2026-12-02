@@ -352,6 +352,12 @@ export default function AdminDashboard() {
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                   onDelete={loadData}
+                  onEditProduct={(product) => {
+                    setSearchParams({ tab: "products", catalog: "shop" });
+                    setActiveTab("products");
+                    setEditingProduct(product);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
                 />
                 <div className="mt-12 pt-8 border-t" style={{ borderColor: "var(--border)" }}>
                   <AdminAnimeCategoriesPage embedded />

@@ -1,21 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { API } from "../../api";
 import { useToast } from "../../context/ToastContext";
-import { HARDPRINT_VIDEO_TITLE, HARDPRINT_VIDEO_URL } from "../../constants/hardprintVideo";
+import {
+  DEFAULT_HARDPRINT_VIDEO_URL,
+  HARDPRINT_VIDEO_OPTIONS,
+  HARDPRINT_VIDEO_TITLE,
+  resolveHardprintVideoSrc,
+} from "../../constants/hardprintVideo";
 
 function productLabel(p) {
   const base = p?.name || `Product #${p?.id}`;
   return p?.isAnimeFrame ? `${base} (Frame)` : base;
 }
 
+function initialVideoUrl(product) {
+  const stored = product?.hardprintVideoUrl;
+  if (stored && HARDPRINT_VIDEO_OPTIONS.some((o) => o.value === stored)) return stored;
+  return DEFAULT_HARDPRINT_VIDEO_URL;
+}
+
 export default function HardprintVideoProductPicker({ defaultFilter = "all", embedded = false }) {
   const toast = useToast();
   const [products, setProducts] = useState([]);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [videoByProductId, setVideoByProductId] = useState({});
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState(defaultFilter);
+  const [previewUrl, setPreviewUrl] = useState(DEFAULT_HARDPRINT_VIDEO_URL);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -25,7 +38,14 @@ export default function HardprintVideoProductPicker({ defaultFilter = "all", emb
       const data = await res.json();
       const list = Array.isArray(data) ? data : [];
       setProducts(list);
-      setSelectedIds(new Set(list.filter((p) => p.showHardprintVideo).map((p) => p.id)));
+
+      const enabled = list.filter((p) => p.showHardprintVideo);
+      setSelectedIds(new Set(enabled.map((p) => p.id)));
+      const videoMap = {};
+      for (const p of enabled) {
+        videoMap[p.id] = initialVideoUrl(p);
+      }
+      setVideoByProductId(videoMap);
     } catch (e) {
       toast.error(e.message || "Could not load products");
       setProducts([]);
@@ -51,11 +71,22 @@ export default function HardprintVideoProductPicker({ defaultFilter = "all", emb
   const allFilteredSelected =
     filtered.length > 0 && filtered.every((p) => selectedIds.has(p.id));
 
+  const setProductVideo = (productId, videoUrl) => {
+    setVideoByProductId((prev) => ({ ...prev, [productId]: videoUrl }));
+  };
+
   const toggleId = (id) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+        setVideoByProductId((vPrev) => ({
+          ...vPrev,
+          [id]: vPrev[id] || DEFAULT_HARDPRINT_VIDEO_URL,
+        }));
+      }
       return next;
     });
   };
@@ -66,24 +97,43 @@ export default function HardprintVideoProductPicker({ defaultFilter = "all", emb
       if (allFilteredSelected) {
         filtered.forEach((p) => next.delete(p.id));
       } else {
-        filtered.forEach((p) => next.add(p.id));
+        filtered.forEach((p) => {
+          next.add(p.id);
+        });
+        setVideoByProductId((vPrev) => {
+          const merged = { ...vPrev };
+          filtered.forEach((p) => {
+            if (!merged[p.id]) merged[p.id] = initialVideoUrl(p);
+          });
+          return merged;
+        });
       }
       return next;
     });
   };
 
   const handleSave = async () => {
+    const missingVideo = [...selectedIds].find((id) => !videoByProductId[id]);
+    if (missingVideo) {
+      toast.error("Choose a hang video for each selected product");
+      return;
+    }
+
     setSaving(true);
     try {
+      const selections = [...selectedIds].map((productId) => ({
+        productId,
+        videoUrl: videoByProductId[productId],
+      }));
       const res = await fetch(`${API}/products/hardprint-video/selection`, {
         method: "PUT",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productIds: [...selectedIds] }),
+        body: JSON.stringify({ selections }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || data.message || "Save failed");
-      toast.success(`Hang video enabled on ${selectedIds.size} product(s)`);
+      toast.success(`Hang video saved for ${selections.length} product(s)`);
       await loadProducts();
     } catch (e) {
       toast.error(e.message || "Could not save selection");
@@ -104,7 +154,7 @@ export default function HardprintVideoProductPicker({ defaultFilter = "all", emb
               {HARDPRINT_VIDEO_TITLE} — product picker
             </h2>
             <p className="text-sm mt-1 text-muted max-w-2xl">
-              Select products that should show the portrait hang tutorial in the gallery and on the product page.
+              Enable the hang tutorial per product and pick which of the four clips to show.
             </p>
           </div>
           <span className="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -122,21 +172,41 @@ export default function HardprintVideoProductPicker({ defaultFilter = "all", emb
         </div>
       )}
 
-      <div className="text-center">
-        <p className="text-sm font-bold mb-3" style={{ color: "var(--foreground)" }}>
-          {HARDPRINT_VIDEO_TITLE}
+      <div className="text-center space-y-3">
+        <p className="text-sm font-bold" style={{ color: "var(--foreground)" }}>
+          Preview clips
         </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {HARDPRINT_VIDEO_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setPreviewUrl(opt.value)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold border transition ${
+                previewUrl === opt.value ? "ring-2 ring-offset-1" : ""
+              }`}
+              style={{
+                borderColor: "var(--border)",
+                color: "var(--foreground)",
+                backgroundColor: previewUrl === opt.value ? "var(--secondary)" : "transparent",
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
         <div
           className="mx-auto rounded-xl overflow-hidden border max-w-[11rem] aspect-[9/16] bg-black"
           style={{ borderColor: "var(--border)" }}
         >
           <video
-            src={HARDPRINT_VIDEO_URL}
+            key={previewUrl}
+            src={resolveHardprintVideoSrc(previewUrl)}
             className="w-full h-full object-cover"
             muted
             playsInline
             controls
-            preload="metadata"
+            preload="none"
           />
         </div>
       </div>
@@ -184,29 +254,54 @@ export default function HardprintVideoProductPicker({ defaultFilter = "all", emb
         <p className="text-sm text-muted">Loading products…</p>
       ) : (
         <div
-          className="max-h-72 overflow-y-auto rounded-xl border divide-y"
+          className="max-h-96 overflow-y-auto rounded-xl border divide-y"
           style={{ borderColor: "var(--border)" }}
         >
           {filtered.length === 0 ? (
             <p className="p-4 text-sm text-muted">No products match your filters.</p>
           ) : (
-            filtered.map((p) => (
-              <label
-                key={p.id}
-                className="flex items-center gap-3 px-4 py-2.5 cursor-pointer hover:bg-black/[0.03]"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedIds.has(p.id)}
-                  onChange={() => toggleId(p.id)}
-                  className="w-4 h-4 rounded"
-                />
-                <span className="text-sm font-medium flex-1" style={{ color: "var(--foreground)" }}>
-                  {productLabel(p)}
-                </span>
-                <span className="text-xs text-muted tabular-nums">#{p.id}</span>
-              </label>
-            ))
+            filtered.map((p) => {
+              const checked = selectedIds.has(p.id);
+              return (
+                <div
+                  key={p.id}
+                  className="flex flex-col sm:flex-row sm:items-center gap-2 px-4 py-3 hover:bg-black/[0.03]"
+                >
+                  <label className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleId(p.id)}
+                      className="w-4 h-4 rounded shrink-0"
+                    />
+                    <span className="text-sm font-medium truncate" style={{ color: "var(--foreground)" }}>
+                      {productLabel(p)}
+                    </span>
+                    <span className="text-xs text-muted tabular-nums shrink-0">#{p.id}</span>
+                  </label>
+                  {checked ? (
+                    <select
+                      value={videoByProductId[p.id] || DEFAULT_HARDPRINT_VIDEO_URL}
+                      onChange={(e) => setProductVideo(p.id, e.target.value)}
+                      className="w-full sm:w-52 px-2 py-1.5 rounded-lg border text-sm shrink-0"
+                      style={{
+                        borderColor: "var(--border)",
+                        backgroundColor: "var(--input)",
+                        color: "var(--foreground)",
+                      }}
+                    >
+                      {HARDPRINT_VIDEO_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="text-xs text-muted sm:w-52">—</span>
+                  )}
+                </div>
+              );
+            })
           )}
         </div>
       )}

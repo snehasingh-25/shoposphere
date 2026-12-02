@@ -10,7 +10,7 @@ import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
 import { shuffleArray } from "../utils/shuffle";
 import { getPrimaryImage, getImageSrc, parseImagesMeta } from "../utils/imageUrl";
-import { categoryDisplayName } from "../utils/categoryDisplayName";
+import { categoryDisplayName, isHiddenShopCategory } from "../utils/categoryDisplayName";
 
 function landingProductImageUrl(p) {
   let images = [];
@@ -69,7 +69,8 @@ export default function Home() {
           setLoading((prev) => ({ ...prev, categories: false, products: false, reels: false }));
           return;
         }
-        setCategories(Array.isArray(data.categories) ? data.categories : []);
+        const cats = Array.isArray(data.categories) ? data.categories : [];
+        setCategories(cats.filter((c) => !isHiddenShopCategory(c)));
         const list = shuffleArray(Array.isArray(data.products) ? data.products : []);
         setProducts(list);
         setReels(Array.isArray(data.reels) ? data.reels : []);

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { API } from "../../api";
 import { useToast } from "../../context/ToastContext";
 import BeforeAfterSlider from "../../components/BeforeAfterSlider";
+import { DEFAULT_HARDPRINT_VIDEO_URL, HARDPRINT_VIDEO_OPTIONS } from "../../constants/hardprintVideo";
 
 export default function AdminAnimeFramesPage({ embedded = false, initialEditId = null }) {
   const toast = useToast();
@@ -33,6 +34,7 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
     badge: "",
     isActive: true,
     showHardprintVideo: false,
+    hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
     description: "",
     returnExchangeInfo: "",
     keywords: "",
@@ -139,8 +141,9 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
       originalPrice: "1299",
       badge: "NEW",
       isActive: true,
-      showHardprintVideo: false,
-      description: "High-grade optical cast acrylic wall art frame with high-density UV-cured vibrant colors.",
+    showHardprintVideo: false,
+    hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
+    description: "High-grade optical cast acrylic wall art frame with high-density UV-cured vibrant colors.",
       returnExchangeInfo: "7-Day Safe Delivery & Replacement Guarantee. If your frame arrives damaged or with any acrylic flaw, we provide instant free replacement.",
       keywords: "anime, frame, wall art",
       sizes: [
@@ -197,6 +200,7 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
       badge: frame.badge || "",
       isActive: frame.isActive !== false,
       showHardprintVideo: Boolean(frame.showHardprintVideo),
+      hardprintVideoUrl: frame.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL,
       description: frame.description || "",
       returnExchangeInfo: frame.returnExchangeInfo || "7-Day Safe Delivery & Replacement Guarantee. If your frame arrives damaged or with any acrylic flaw, we provide instant free replacement.",
       keywords: Array.isArray(frame.keywords)
@@ -399,6 +403,9 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
       formData.append("badge", (form.badge || "").trim());
       formData.append("isActive", form.isActive);
       formData.append("showHardprintVideo", form.showHardprintVideo);
+      if (form.showHardprintVideo) {
+        formData.append("hardprintVideoUrl", form.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL);
+      }
       formData.append("description", (form.description || "").trim());
       formData.append("returnExchangeInfo", (form.returnExchangeInfo || "").trim());
 
@@ -1046,18 +1053,40 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
                   </button>
                 </div>
 
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 space-y-2">
                   <label className="flex items-center gap-2 cursor-pointer rounded-xl border border-gray-200 bg-white px-4 py-3">
                     <input
                       type="checkbox"
                       checked={Boolean(form.showHardprintVideo)}
-                      onChange={(e) => setForm({ ...form, showHardprintVideo: e.target.checked })}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          showHardprintVideo: e.target.checked,
+                          hardprintVideoUrl: form.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL,
+                        })
+                      }
                       className="w-4 h-4 rounded border-gray-300 text-black focus:ring-black"
                     />
                     <span className="text-sm font-medium text-gray-800">
                       Show &quot;How to hang the frame&quot; video
                     </span>
                   </label>
+                  {form.showHardprintVideo ? (
+                    <label className="flex flex-col gap-1 rounded-xl border border-gray-200 bg-white px-4 py-3">
+                      <span className="text-xs font-bold uppercase tracking-wider text-gray-600">Hang video clip</span>
+                      <select
+                        value={form.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL}
+                        onChange={(e) => setForm({ ...form, hardprintVideoUrl: e.target.value })}
+                        className="px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                      >
+                        {HARDPRINT_VIDEO_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
                 </div>
               </div>
 

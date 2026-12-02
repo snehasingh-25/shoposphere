@@ -6,6 +6,7 @@ import BeforeAfterImageFields from "./BeforeAfterImageFields";
 import { useToast } from "../../context/ToastContext";
 import { PRODUCT_HIGHLIGHT_FIELDS } from "../../utils/productDetailHelpers";
 import { DEFAULT_CUSTOMIZATION_SETTINGS, createDefaultCustomizationSettings, normalizeCustomizationSettings } from "../../utils/customization";
+import { DEFAULT_HARDPRINT_VIDEO_URL, HARDPRINT_VIDEO_OPTIONS } from "../../constants/hardprintVideo";
 
 // Treat as "edit" only when product has a valid id (duplicate passes product with id null/undefined)
 const isEditProduct = (p) => p && (p.id != null && p.id !== "");
@@ -124,6 +125,7 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
     isNew: false,
     isTrending: false,
     showHardprintVideo: false,
+    hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
     isCustomizable: false,
     customizationLabel: "",
     customizationSettings: emptyCustomizationSettings(),
@@ -187,6 +189,7 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
         isNew: product.isNew || false,
         isTrending: product.isTrending || false,
         showHardprintVideo: Boolean(product.showHardprintVideo),
+        hardprintVideoUrl: product.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL,
         isCustomizable: product.isCustomizable || false,
         customizationLabel: product.customizationLabel || "",
         customizationSettings: customizationSettingsFromProduct(product),
@@ -265,6 +268,7 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
         isNew: false,
         isTrending: false,
         showHardprintVideo: false,
+        hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
         isCustomizable: false,
         customizationLabel: "",
         customizationSettings: emptyCustomizationSettings(),
@@ -301,6 +305,7 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
               isNew: product.isNew || false,
               isTrending: product.isTrending || false,
               showHardprintVideo: Boolean(product.showHardprintVideo),
+              hardprintVideoUrl: product.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL,
               isCustomizable: product.isCustomizable || false,
               customizationLabel: product.customizationLabel || "",
               customizationSettings: customizationSettingsFromProduct(product),
@@ -316,6 +321,7 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
               isNew: false,
               isTrending: false,
               showHardprintVideo: false,
+              hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
               isCustomizable: false,
               customizationLabel: "",
               customizationSettings: emptyCustomizationSettings(),
@@ -417,6 +423,9 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
       formDataToSend.append("isNew", formData.isNew);
       formDataToSend.append("isTrending", formData.isTrending);
       formDataToSend.append("showHardprintVideo", formData.showHardprintVideo);
+      if (formData.showHardprintVideo) {
+        formDataToSend.append("hardprintVideoUrl", formData.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL);
+      }
       formDataToSend.append("isCustomizable", formData.isCustomizable);
       formDataToSend.append("customizationLabel", formData.customizationLabel || "");
       formDataToSend.append("originalPrice", formData.originalPrice || "");
@@ -562,6 +571,7 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
           isNew: false,
           isTrending: false,
           showHardprintVideo: false,
+    hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
           isCustomizable: false,
           customizationLabel: "",
           customizationSettings: emptyCustomizationSettings(),
@@ -601,6 +611,7 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
       isNew: false,
       isTrending: false,
       showHardprintVideo: false,
+    hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
       isCustomizable: false,
       customizationLabel: "",
       customizationSettings: emptyCustomizationSettings(),
@@ -1145,11 +1156,33 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
                 <input
                   type="checkbox"
                   checked={formData.showHardprintVideo}
-                  onChange={(e) => setFormData({ ...formData, showHardprintVideo: e.target.checked })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      showHardprintVideo: e.target.checked,
+                      hardprintVideoUrl: formData.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL,
+                    })
+                  }
                   className="w-4 h-4 text-pink-600 rounded focus:ring-pink-500"
                 />
                 <span className="text-sm text-gray-700">Show &quot;How to hang the frame&quot; video</span>
               </label>
+              {formData.showHardprintVideo ? (
+                <label className="flex flex-col sm:flex-row sm:items-center gap-2 mt-2">
+                  <span className="text-sm text-gray-700 shrink-0">Hang video clip</span>
+                  <select
+                    value={formData.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL}
+                    onChange={(e) => setFormData({ ...formData, hardprintVideoUrl: e.target.value })}
+                    className="px-3 py-2 border rounded-lg text-sm max-w-xs"
+                  >
+                    {HARDPRINT_VIDEO_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
             </div>
           </div>
         </div>

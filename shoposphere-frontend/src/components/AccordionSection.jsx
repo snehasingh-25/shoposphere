@@ -1,9 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-export default function AccordionSection({ title, defaultOpen = false, id, children }) {
+export default function AccordionSection({
+  title,
+  defaultOpen = false,
+  id,
+  children,
+  /** When true, children mount only after first expand (saves heavy assets e.g. video). */
+  deferMountUntilOpen = false,
+  onOpenChange,
+}) {
   const [open, setOpen] = useState(defaultOpen);
+  const [hasMountedBody, setHasMountedBody] = useState(defaultOpen || !deferMountUntilOpen);
   const bodyRef = useRef(null);
   const [height, setHeight] = useState(0);
+
+  useEffect(() => {
+    if (open && deferMountUntilOpen) setHasMountedBody(true);
+  }, [open, deferMountUntilOpen]);
 
   const measure = () => {
     const el = bodyRef.current;
@@ -27,7 +40,13 @@ export default function AccordionSection({ title, defaultOpen = false, id, child
     <div id={id} className="border-b border-black/10 scroll-mt-28">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() =>
+          setOpen((prev) => {
+            const next = !prev;
+            onOpenChange?.(next);
+            return next;
+          })
+        }
         aria-expanded={open}
         className="w-full flex items-center justify-between py-4 text-left group"
       >
@@ -51,7 +70,7 @@ export default function AccordionSection({ title, defaultOpen = false, id, child
         aria-hidden={!open}
       >
         <div ref={bodyRef} className="pb-6">
-          {children}
+          {hasMountedBody ? children : null}
         </div>
       </div>
     </div>

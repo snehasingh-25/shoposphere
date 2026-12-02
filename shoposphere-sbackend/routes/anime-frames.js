@@ -5,6 +5,7 @@ import { uploadProductMedia, getImageUrl, getProductImageMeta } from "../utils/u
 import { cacheMiddleware, invalidateCache } from "../utils/cache.js";
 import { publicBrowseRateLimiter } from "../utils/rateLimit.js";
 import { ANIME_FRAMES_CATEGORY_SLUG } from "../utils/animeFrameBundle.js";
+import { hardprintFieldsFromRequest } from "../utils/hardprintVideo.js";
 
 const router = express.Router();
 
@@ -53,6 +54,7 @@ function normalizeAnimeFrameProduct(p) {
     isAnimeFrame: true,
     isActive: p.isActive !== false,
     showHardprintVideo: Boolean(p.showHardprintVideo),
+    hardprintVideoUrl: p.hardprintVideoUrl || null,
     beforeImage: p.beforeImage || null,
     afterImage: p.afterImage || null,
     returnExchangeInfo: p.returnExchangeInfo || null,
@@ -201,9 +203,15 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       afterImageUrl,
       sizes,
       showHardprintVideo,
+      hardprintVideoUrl,
     } = req.body;
 
-    const showHardprintVideoFlag = showHardprintVideo === "true" || showHardprintVideo === true;
+    const hardprintFields = hardprintFieldsFromRequest({
+      showHardprintVideo,
+      hardprintVideoUrl,
+      existingShow: false,
+      existingUrl: null,
+    });
 
     if (!name || !name.trim()) {
       return res.status(400).json({ error: "Product name is required" });
@@ -300,7 +308,8 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
         afterImage: finalAfterImage,
         returnExchangeInfo: returnExchangeInfo ? returnExchangeInfo.trim() : null,
         animeSeries: animeSeries ? animeSeries.trim() : "All Series",
-        showHardprintVideo: showHardprintVideoFlag,
+        showHardprintVideo: hardprintFields.showHardprintVideo,
+        hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
         categories: {
           create: [{ categoryId: animeCat.id }],
         },
@@ -411,7 +420,15 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       removeAfterImage,
       sizes,
       showHardprintVideo,
+      hardprintVideoUrl,
     } = req.body;
+
+    const hardprintFields = hardprintFieldsFromRequest({
+      showHardprintVideo,
+      hardprintVideoUrl,
+      existingShow: existingProduct.showHardprintVideo,
+      existingUrl: existingProduct.hardprintVideoUrl,
+    });
 
     // 1. Process Product Images
     const imageFiles = req.files?.images || [];
@@ -466,8 +483,9 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
     if (originalPrice !== undefined) updateData.originalPrice = originalPrice ? parseFloat(originalPrice) : null;
     if (finalImages.length > 0) updateData.images = JSON.stringify(finalImages);
     if (keywords !== undefined) updateData.keywords = JSON.stringify(parseJsonArray(keywords));
-    if (showHardprintVideo !== undefined) {
-      updateData.showHardprintVideo = showHardprintVideo === "true" || showHardprintVideo === true;
+    if (showHardprintVideo !== undefined || hardprintVideoUrl !== undefined) {
+      updateData.showHardprintVideo = hardprintFields.showHardprintVideo;
+      updateData.hardprintVideoUrl = hardprintFields.hardprintVideoUrl;
     }
 
     await prisma.product.update({

@@ -1,3 +1,10 @@
+<IfModule mod_headers.c>
+  <FilesMatch "\.(mp4|webm|mov|m4v|ogg)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+    Header set Accept-Ranges "bytes"
+  </FilesMatch>
+</IfModule>
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /

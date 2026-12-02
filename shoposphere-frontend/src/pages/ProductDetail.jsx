@@ -37,7 +37,11 @@ import {
 } from "../utils/productDetailHelpers";
 import { getImageSrc, getImageSrcSet, getImageSizes, parseImagesMeta, optimizeCloudinaryUrl } from "../utils/imageUrl";
 import { resolveDisplayedPricing } from "../utils/productDetailHelpers";
-import { HARDPRINT_VIDEO_TITLE, HARDPRINT_VIDEO_URL } from "../constants/hardprintVideo";
+import {
+  HARDPRINT_VIDEO_TITLE,
+  getProductHardprintVideoPath,
+  getProductHardprintVideoSrc,
+} from "../constants/hardprintVideo";
 import HangFrameVideo from "../components/HangFrameVideo";
 import { categoryDisplayName } from "../utils/categoryDisplayName";
 
@@ -189,6 +193,7 @@ export default function ProductDetail() {
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const galleryVideoRef = useRef(null);
   const hardprintDetailVideoRef = useRef(null);
+  const [hardprintAccordionOpen, setHardprintAccordionOpen] = useState(false);
   const [similarProducts, setSimilarProducts] = useState([]);
   const [recommendedProducts, setRecommendedProducts] = useState([]);
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
@@ -286,13 +291,17 @@ export default function ProductDetail() {
     }));
     const vidItems = videos.map((url) => ({ type: "video", url, meta: null }));
     const instaItems = instagramEmbeds.map((embed) => ({ type: "instagram", url: embed.url, meta: null }));
-    const hardprintItem = product?.showHardprintVideo
-      ? [{ type: "video", url: HARDPRINT_VIDEO_URL, meta: null, isHardprint: true }]
+    const hardprintPath = product?.showHardprintVideo ? getProductHardprintVideoPath(product) : null;
+    const hardprintItems = hardprintPath
+      ? [{ type: "video", url: hardprintPath, meta: null, isHardprint: true }]
       : [];
-    return [...imgItems, ...vidItems, ...instaItems, ...hardprintItem];
-  }, [selectedColorImages, videos, instagramEmbeds, imagesMeta, product?.showHardprintVideo]);
+    return [...imgItems, ...vidItems, ...instaItems, ...hardprintItems];
+  }, [selectedColorImages, videos, instagramEmbeds, imagesMeta, product?.showHardprintVideo, product?.hardprintVideoUrl]);
 
   const activeMedia = media[activeMediaIndex] || media[0] || null;
+  const hardprintPrefetch =
+    Boolean(product?.showHardprintVideo) &&
+    (hardprintAccordionOpen || (activeMedia?.type === "video" && activeMedia?.isHardprint));
   const activeImageUrl = activeMedia?.type === "image" ? activeMedia.url : null;
   const activeImageMeta = activeMedia?.type === "image" ? activeMedia.meta : null;
   const activeInstagramUrl = activeMedia?.type === "instagram" ? activeMedia.url : null;
@@ -398,6 +407,19 @@ export default function ProductDetail() {
   }, [id, addViewed]);
 
   useEffect(() => {
+    if (!product?.showHardprintVideo) return undefined;
+    const href = getProductHardprintVideoSrc(product);
+    const link = document.createElement("link");
+    link.rel = "prefetch";
+    link.href = href;
+    if ("as" in link) link.as = "video";
+    document.head.appendChild(link);
+    return () => {
+      link.remove();
+    };
+  }, [product?.id, product?.showHardprintVideo, product?.hardprintVideoUrl]);
+
+  useEffect(() => {
     setActiveMediaIndex(0);
   }, [selectedColorId]);
 
@@ -410,6 +432,7 @@ export default function ProductDetail() {
   useEffect(() => {
     const el = galleryVideoRef.current;
     if (!el || activeMedia?.type !== "video") return;
+    if (activeMedia?.isHardprint) return;
     const play = () => {
       el.muted = true;
       el.play().catch(() => {});
@@ -417,7 +440,7 @@ export default function ProductDetail() {
     play();
     el.addEventListener("loadeddata", play);
     return () => el.removeEventListener("loadeddata", play);
-  }, [activeMediaIndex, activeMedia?.type, activeMedia?.url]);
+  }, [activeMediaIndex, activeMedia?.type, activeMedia?.url, activeMedia?.isHardprint]);
 
 
   useEffect(() => {
@@ -931,6 +954,8 @@ export default function ProductDetail() {
                         ) : activeMedia?.type === "video" ? activeMedia.isHardprint ? (
                           <HangFrameVideo
                             videoRef={galleryVideoRef}
+                            src={activeMedia.url}
+                            prefetch={hardprintPrefetch}
                             className="absolute inset-0 w-full h-full bg-black object-cover"
                           />
                         ) : (
@@ -1273,13 +1298,17 @@ export default function ProductDetail() {
                     <AccordionSection
                       title={HARDPRINT_VIDEO_TITLE}
                       defaultOpen={false}
+                      deferMountUntilOpen
+                      onOpenChange={setHardprintAccordionOpen}
                       id="hardprint-video"
                     >
                       <div className="text-center">
                         <div className="mx-auto max-w-[min(100%,20rem)] overflow-hidden rounded-2xl border border-black/10 bg-black shadow-lg">
                           <HangFrameVideo
                             videoRef={hardprintDetailVideoRef}
-                            className="w-full aspect-[9/16] object-cover bg-black"
+                            src={getProductHardprintVideoPath(product)}
+                            prefetch={hardprintPrefetch}
+                            className="w-full aspect-[9/16] object-cover bg-black rounded-xl"
                           />
                         </div>
                         <p className="mt-4 text-sm text-[#474747] leading-relaxed max-w-md mx-auto">

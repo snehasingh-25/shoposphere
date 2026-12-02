@@ -9,6 +9,8 @@ import AdminProductListRow from "../../components/admin/AdminProductListRow";
 import AdminCategoryListRow from "../../components/admin/AdminCategoryListRow";
 import { searchAdminCatalog } from "../../utils/adminCatalogSearch";
 import { cloneProductForDuplicate } from "../../utils/cloneProductForDuplicate";
+import CategoryBlockedDeleteModal from "../../components/admin/CategoryBlockedDeleteModal";
+import { deleteCategoryRequest, isCategoryBlockedByProducts } from "../../utils/adminCategoryDelete";
 
 function SectionCard({ title, count, subtitle, children }) {
   return (
@@ -38,6 +40,7 @@ export default function AdminSearchResultsPage() {
   const [loading, setLoading] = useState(true);
   const [editingProduct, setEditingProduct] = useState(null);
   const [editingCategory, setEditingCategory] = useState(null);
+  const [blockedDeleteCategory, setBlockedDeleteCategory] = useState(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -101,20 +104,31 @@ export default function AdminSearchResultsPage() {
     }
   };
 
-  const handleDeleteCategory = async (categoryId) => {
-    if (!confirm("Are you sure you want to delete this category?")) return;
+  const handleDeleteCategory = async (category) => {
+    const categoryId = typeof category === "object" ? category.id : category;
+    const categoryObj =
+      typeof category === "object" ? category : categories.find((c) => c.id === categoryId) || { id: categoryId, name: "Category" };
+
+    if (!confirm(`Are you sure you want to delete "${categoryObj.name}"?`)) return;
+
+    const linkedCount = categoryObj._count?.products || 0;
+    if (linkedCount > 0) {
+      setBlockedDeleteCategory(categoryObj);
+      return;
+    }
 
     try {
-      const res = await fetch(`${API}/categories/${categoryId}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
+      const { ok, data } = await deleteCategoryRequest(categoryId);
 
-      if (res.ok) {
+      if (ok) {
         toast.success("Category deleted");
         loadData();
+      } else if (isCategoryBlockedByProducts(data)) {
+        setBlockedDeleteCategory({
+          ...categoryObj,
+          _count: { ...categoryObj._count, products: data.productsCount ?? linkedCount },
+        });
       } else {
-        const data = await res.json();
         toast.error(data.error || data.message || "Failed to delete category");
       }
     } catch (err) {
@@ -182,6 +196,20 @@ export default function AdminSearchResultsPage() {
           />
         </div>
       )}
+
+      {blockedDeleteCategory ? (
+        <CategoryBlockedDeleteModal
+          category={blockedDeleteCategory}
+          allCategories={categories}
+          onClose={() => setBlockedDeleteCategory(null)}
+          onSuccess={loadData}
+          onEditProduct={(product) => {
+            setBlockedDeleteCategory(null);
+            setEditingProduct(product);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        />
+      ) : null}
 
       {editingCategory !== null && (
         <div className="mb-6">
