@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { optimizeCloudinaryUrl } from "../utils/imageUrl";
+import { categoryDisplayName } from "../utils/categoryDisplayName";
 
 function getCategoryLinkClassName(isActive) {
   return [
@@ -59,7 +60,7 @@ export default function Categories({
                 ].join(" ")}
               >
                 {category.imageUrl ? (
-                  <img src={optimizeCloudinaryUrl(category.imageUrl, 600)} alt={category.name} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                  <img src={optimizeCloudinaryUrl(category.imageUrl, 600)} alt={categoryDisplayName(category)} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                 ) : (
                   <div className="absolute inset-0 flex items-center justify-center p-4 bg-[#d9deeb]">
                     <img src="/descko-logo.png" alt="Descko" className="h-11 w-auto object-contain opacity-55" />
@@ -89,7 +90,7 @@ export default function Categories({
                     {String(idx + 1).padStart(2, "0")} / Collection
                   </p>
                   <p className="font-extrabold tracking-tight leading-[0.9] uppercase text-3xl sm:text-4xl">
-                    {category.name}
+                    {categoryDisplayName(category)}
                   </p>
                 </div>
               </Link>
@@ -112,7 +113,7 @@ export default function Categories({
                   ].join(" ")}
                 >
                   {category.imageUrl ? (
-                    <img src={optimizeCloudinaryUrl(category.imageUrl, 600)} alt={category.name} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                    <img src={optimizeCloudinaryUrl(category.imageUrl, 600)} alt={categoryDisplayName(category)} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center p-4 bg-[#d9deeb]">
                       <img src="/descko-logo.png" alt="Descko" className="h-10 w-auto object-contain opacity-55" />
@@ -129,7 +130,7 @@ export default function Categories({
 
                   <div className="absolute inset-x-3 bottom-3 text-white">
                     <p className="font-extrabold tracking-tight leading-none uppercase text-lg sm:text-xl">
-                      {category.name}
+                      {categoryDisplayName(category)}
                     </p>
                   </div>
                 </Link>
@@ -153,7 +154,7 @@ export default function Categories({
                 ].join(" ")}
               >
                 {category.imageUrl ? (
-                  <img src={optimizeCloudinaryUrl(category.imageUrl, 600)} alt={category.name} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                  <img src={optimizeCloudinaryUrl(category.imageUrl, 600)} alt={categoryDisplayName(category)} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                 ) : (
                   <div className="absolute inset-0 flex items-center justify-center p-4 bg-[#d9deeb]">
                     <img src="/descko-logo.png" alt="Descko" className="h-10 w-auto object-contain opacity-55" />
@@ -173,7 +174,7 @@ export default function Categories({
                     {collectionNumber} / Collection
                   </p>
                   <p className="font-extrabold tracking-tight leading-none uppercase text-xl sm:text-2xl">
-                    {category.name}
+                    {categoryDisplayName(category)}
                   </p>
                 </div>
               </Link>

@@ -10,6 +10,7 @@ import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
 import { shuffleArray } from "../utils/shuffle";
 import { getPrimaryImage, getImageSrc, parseImagesMeta } from "../utils/imageUrl";
+import { categoryDisplayName } from "../utils/categoryDisplayName";
 
 function landingProductImageUrl(p) {
   let images = [];
@@ -296,7 +297,7 @@ export default function Home() {
                               aria-hidden
                             />
                           ) : null}
-                          {cat.name}
+                          {categoryDisplayName(cat)}
                         </span>
                       </button>
                     );

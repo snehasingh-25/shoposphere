@@ -8,19 +8,13 @@ import HeroPromoCarousel from "../components/HeroPromoCarousel";
 import AnimeCategoryRow from "../components/AnimeCategoryRow";
 import AnimeSubCategoryGrid from "../components/AnimeSubCategoryGrid";
 import { FRAMES_LANDING_CATEGORY_SLUG } from "../constants/framesBanners";
+import { isGlowInDarkCategory } from "../utils/glowDarkTheme";
 
 function slugToTitle(slug) {
   return slug
     .split("-")
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
-}
-
-/** Neon dark UI only for the Glow in Dark shop category (slug-based, not hardcoded product names). */
-function isGlowInDarkCategory(parent) {
-  if (!parent?.slug) return false;
-  const slug = String(parent.slug).toLowerCase().trim();
-  return slug === "glow" || slug === "glow-in-dark" || slug === "glow-in-the-dark";
 }
 
 function filterProductsForParentAll(products, mainParent) {

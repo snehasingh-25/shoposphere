@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import Categories from "../components/Categories";
 import ProductCard from "../components/ProductCard";
 import { FilterSortButtonRow } from "../components/FilterSortButtons";
+import { categoryDisplayName } from "../utils/categoryDisplayName";
 
 const SORT_OPTIONS = [
   { value: "default", label: "Featured" },
@@ -389,7 +390,7 @@ export default function CategoriesPage() {
   useEffect(() => {
     if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
     if (slug && selectedCategory?.name) {
-      setShowingHint(`Showing: ${selectedCategory.name}`);
+      setShowingHint(`Showing: ${categoryDisplayName(selectedCategory)}`);
     } else if (!slug) {
       setShowingHint(trendingFilter ? "Showing: Trending products" : "Showing: All products");
     } else {
@@ -596,7 +597,7 @@ export default function CategoriesPage() {
             <div className="mb-8">
               <div className="flex flex-wrap items-center gap-3 mb-2">
                 <h3 className="font-display text-xl font-bold capitalize" style={{ color: "var(--foreground)" }}>
-                  {selectedCategory.name}
+                  {categoryDisplayName(selectedCategory)}
                 </h3>
                 {selectedCategory.isAnimeCategory && (
                   <Link

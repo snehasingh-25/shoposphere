@@ -395,6 +395,51 @@ a, button, input, textarea, select {
 .border-design { border-color: var(--border); }
 .border-separator { border-color: var(--separator); }
 
+/* Glow-in-Dark frames category — shared chrome (footer, reviews, nav bar strip) */
+.frames-glow-dark-chrome {
+  --background: #0a0a0a;
+  --foreground: #f4f4f5;
+  --foreground-muted: #a1a1aa;
+  --text-muted: #a1a1aa;
+  --secondary: #111111;
+  --secondary-dark: #080808;
+  --muted: #1a1a1a;
+  --card: #141414;
+  --border: rgba(57, 255, 20, 0.2);
+  --primary: #39ff14;
+  --primary-foreground: #0a0a0a;
+  --btn-primary-bg: #39ff14;
+  --btn-primary-fg: #0a0a0a;
+  --shadow-bar: 0 -8px 32px rgba(0, 0, 0, 0.55);
+  background-color: #0a0a0a;
+  color: #f4f4f5;
+}
+
+.frames-glow-dark-reviews .text-black,
+.frames-glow-dark-reviews .text-slate-900 {
+  color: #fafafa !important;
+}
+
+.frames-glow-dark-reviews .text-slate-600,
+.frames-glow-dark-reviews .text-slate-500 {
+  color: #d4d4d8 !important;
+}
+
+.frames-glow-dark-reviews .text-slate-800 {
+  color: #e4e4e7 !important;
+}
+
+.frames-glow-dark-reviews .review-card-glass {
+  background: linear-gradient(135deg, rgba(24, 24, 24, 0.92) 0%, rgba(12, 12, 12, 0.88) 100%) !important;
+  border: 1px solid rgba(57, 255, 20, 0.12) !important;
+  box-shadow: 0 8px 30px -4px rgba(0, 0, 0, 0.45) !important;
+}
+
+.frames-glow-dark-reviews .review-header-glass {
+  background: linear-gradient(135deg, rgba(22, 22, 22, 0.95) 0%, rgba(10, 10, 10, 0.9) 100%) !important;
+  border-color: rgba(57, 255, 20, 0.15) !important;
+}
+
 /* CTA — editorial gradient pill */
 .btn-primary-brand {
   background: var(--btn-primary-bg);

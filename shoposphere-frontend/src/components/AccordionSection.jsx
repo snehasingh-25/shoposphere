@@ -1,19 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export default function AccordionSection({ title, defaultOpen = false, id, children }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyRef = useRef(null);
   const [height, setHeight] = useState(0);
 
+  const measure = () => {
+    const el = bodyRef.current;
+    if (el) setHeight(el.scrollHeight);
+  };
+
+  useLayoutEffect(() => {
+    if (open) measure();
+  }, [open]);
+
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
-    const measure = () => setHeight(el.scrollHeight);
     measure();
     const mo = new ResizeObserver(measure);
     mo.observe(el);
     return () => mo.disconnect();
-  }, []);
+  }, [children]);
 
   return (
     <div id={id} className="border-b border-black/10 scroll-mt-28">

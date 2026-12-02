@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useLocation } from "react-router-dom";
 import { API } from "../api";
+import { isGlowDarkFramesRoute } from "../utils/glowDarkTheme";
 
 const GMB_PAGE_LINK = "https://share.google/6eK5jlt0kLtqc5l3B";
 
@@ -201,14 +202,15 @@ export default function GoogleReviewsSection() {
 
   if (shouldHide(pathname)) return null;
 
+  const glowDark = isGlowDarkFramesRoute(pathname);
   const isPrecededByBanner = pathname === "/anime-frames";
 
   return (
     <section
       className={`relative z-10 px-4 sm:px-6 lg:px-8 overflow-hidden ${
-        isPrecededByBanner ? "pt-10 pb-14 sm:pb-18" : "py-14 sm:py-18"
-      }`}
-      style={isPrecededByBanner ? { paddingTop: "40px" } : undefined}
+        glowDark ? "frames-glow-dark-chrome frames-glow-dark-reviews" : ""
+      } ${isPrecededByBanner && !glowDark ? "pt-10 pb-14 sm:pb-18" : glowDark ? "py-10 sm:py-12" : "py-14 sm:py-18"}`}
+      style={isPrecededByBanner && !glowDark ? { paddingTop: "40px" } : undefined}
       aria-label="Google Customer Reviews"
     >
       {/* ─── Ambient Glow Blobs for Glassmorphism Refraction ─── */}
@@ -241,11 +243,17 @@ export default function GoogleReviewsSection() {
 
         {/* ─── Main Glassmorphism Header Showcase Container (Desktop & Tablet only) ─── */}
         <div
-          className="hidden md:block relative rounded-3xl p-6 sm:p-8 mb-8 transition-all duration-300 border border-white/60 dark:border-white/10 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.06)] backdrop-blur-2xl"
-          style={{
-            background:
-              "linear-gradient(135deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0.55) 100%)",
-          }}
+          className={`hidden md:block relative rounded-3xl p-6 sm:p-8 mb-8 transition-all duration-300 border shadow-[0_16px_40px_-10px_rgba(0,0,0,0.06)] backdrop-blur-2xl review-header-glass ${
+            glowDark ? "border-[#39ff14]/15" : "border-white/60 dark:border-white/10"
+          }`}
+          style={
+            glowDark
+              ? undefined
+              : {
+                  background:
+                    "linear-gradient(135deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0.55) 100%)",
+                }
+          }
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             {/* Left: Google Header & Rating Summary */}
@@ -372,15 +380,22 @@ export default function GoogleReviewsSection() {
           {displayReviews.map((rev, index) => (
             <div
               key={`${rev.id}-${index}`}
-              className="shrink-0 w-[290px] sm:w-[350px] rounded-2xl p-5 sm:p-6 transition-all duration-300 flex flex-col justify-between hover:-translate-y-1.5 hover:shadow-[0_16px_36px_-6px_rgba(0,0,0,0.08)] group"
-              style={{
-                background:
-                  "linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.6) 100%)",
-                backdropFilter: "blur(18px) saturate(160%)",
-                WebkitBackdropFilter: "blur(18px) saturate(160%)",
-                border: "1px solid rgba(255, 255, 255, 0.7)",
-                boxShadow: "0 8px 30px -4px rgba(0, 0, 0, 0.04)",
-              }}
+              className="shrink-0 w-[290px] sm:w-[350px] rounded-2xl p-5 sm:p-6 transition-all duration-300 flex flex-col justify-between hover:-translate-y-1.5 hover:shadow-[0_16px_36px_-6px_rgba(0,0,0,0.08)] group review-card-glass"
+              style={
+                glowDark
+                  ? {
+                      backdropFilter: "blur(18px) saturate(160%)",
+                      WebkitBackdropFilter: "blur(18px) saturate(160%)",
+                    }
+                  : {
+                      background:
+                        "linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.6) 100%)",
+                      backdropFilter: "blur(18px) saturate(160%)",
+                      WebkitBackdropFilter: "blur(18px) saturate(160%)",
+                      border: "1px solid rgba(255, 255, 255, 0.7)",
+                      boxShadow: "0 8px 30px -4px rgba(0, 0, 0, 0.04)",
+                    }
+              }
             >
               <div>
                 {/* Header: User Info & Google G icon */}

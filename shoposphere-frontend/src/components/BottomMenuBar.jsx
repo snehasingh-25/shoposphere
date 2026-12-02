@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useUserAuth } from "../context/UserAuthContext";
+import { isGlowDarkFramesRoute } from "../utils/glowDarkTheme";
 
 const items = [
   {
@@ -73,10 +74,13 @@ export default function BottomMenuBar() {
   const { getCartCount } = useCart();
   const { isAuthenticated } = useUserAuth();
   const cartCount = getCartCount();
+  const glowDark = isGlowDarkFramesRoute(location.pathname);
 
   return (
     <nav
-      className="achroma-glass-bar md:hidden fixed bottom-0 left-0 right-0 z-40 border-t"
+      className={`achroma-glass-bar md:hidden fixed bottom-0 left-0 right-0 z-40 border-t ${
+        glowDark ? "frames-glow-dark-chrome border-[#39ff14]/20" : ""
+      }`}
       style={{
         boxShadow: "var(--shadow-bar)",
       }}

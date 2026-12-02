@@ -1,6 +1,7 @@
 import { useLocation } from "react-router-dom";
 
 import { INSTAGRAM_HANDLE } from "../constants/site";
+import { isGlowDarkFramesRoute } from "../utils/glowDarkTheme";
 
 const INSTAGRAM_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE.replace(/^@/, "")}`;
 
@@ -15,10 +16,14 @@ export default function FollowUsStrip() {
 
   if (shouldHideStrip(pathname)) return null;
 
+  const glowDark = isGlowDarkFramesRoute(pathname);
+
   return (
     <section
-      className="border-t border-design text-center py-8 px-4"
-      style={{ background: "var(--background)" }}
+      className={`border-t text-center py-8 px-4 ${
+        glowDark ? "frames-glow-dark-chrome border-[#39ff14]/20" : "border-design"
+      }`}
+      style={glowDark ? undefined : { background: "var(--background)" }}
       aria-label="Follow us on Instagram"
     >
       <p className="text-lg sm:text-xl tracking-wide" style={{ color: "var(--foreground)" }}>
