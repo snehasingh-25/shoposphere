@@ -25,6 +25,8 @@ export default function AnimeSubCategoryGrid({
   onSelectSubCategory,
   api = "categories",
   variant = "default",
+  /** Parent category still loading from route — show strip skeleton only */
+  forceLoading = false,
 }) {
   const onDarkPage = variant === "premium";
   const [subCategories, setSubCategories] = useState([]);
@@ -32,10 +34,16 @@ export default function AnimeSubCategoryGrid({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!parentSlug) {
-      setSubCategories([]);
-      setParent(null);
-      setLoading(false);
+    if (!parentSlug || forceLoading) {
+      if (forceLoading && parentSlug) {
+        setLoading(true);
+        setSubCategories([]);
+        setParent(null);
+      } else {
+        setSubCategories([]);
+        setParent(null);
+        setLoading(false);
+      }
       return;
     }
     setLoading(true);
@@ -57,17 +65,19 @@ export default function AnimeSubCategoryGrid({
         setSubCategories([]);
       })
       .finally(() => setLoading(false));
-  }, [parentSlug, api]);
+  }, [parentSlug, api, forceLoading]);
 
   if (loading) {
+    const pulseBg = onDarkPage ? "bg-zinc-800/60 ring-zinc-700" : "bg-slate-200/60 ring-slate-300";
+    const pulseLine = onDarkPage ? "bg-zinc-700" : "bg-slate-100";
     return (
       <div className="px-4 sm:px-6 lg:px-8 py-3">
         <div className={browseStripWrapClass({ onDarkPage })}>
           <div className="flex gap-4 overflow-x-auto scrollbar-hide py-1">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="flex flex-col items-center shrink-0 gap-2">
-                <div className="w-16 h-16 rounded-full bg-slate-200/60 animate-pulse ring-2 ring-slate-300" />
-                <div className="h-3 w-14 rounded bg-slate-100 animate-pulse" />
+                <div className={`w-16 h-16 rounded-full animate-pulse ring-2 ${pulseBg}`} />
+                <div className={`h-3 w-14 rounded animate-pulse ${pulseLine}`} />
               </div>
             ))}
           </div>

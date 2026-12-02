@@ -4,7 +4,7 @@ import upload, { getImageUrl } from "../utils/upload.js";
 import prisma from "../prisma.js";
 import { cacheMiddleware, invalidateCache } from "../utils/cache.js";
 import { validateCategoryParent, assertSlugUniqueForCategory } from "../utils/categoryHierarchy.js";
-import { ANIME_FRAMES_CATEGORY_SLUG } from "../utils/animeFrameBundle.js";
+import { filterBrowsableShopCategories, isHiddenFromShopBrowse } from "../utils/categoryBrowse.js";
 
 const router = express.Router();
 
@@ -54,13 +54,7 @@ router.get("/", cacheMiddleware(5 * 60 * 1000), async (req, res) => {
     const includeAnime = req.query.includeAnime !== "false";
     const forAdmin = !includeAnime;
 
-    const categoryWhere = forAdmin
-      ? {}
-      : {
-          parentId: null,
-          isActive: true,
-          slug: { not: ANIME_FRAMES_CATEGORY_SLUG },
-        };
+    const categoryWhere = forAdmin ? {} : { parentId: null, isActive: true };
 
     const categoryQuery = {
       where: categoryWhere,
@@ -81,8 +75,10 @@ router.get("/", cacheMiddleware(5 * 60 * 1000), async (req, res) => {
         : Promise.resolve([]),
     ]);
 
+    const browsableShop = forAdmin ? categories : filterBrowsableShopCategories(categories);
+
     if (!includeAnime || !animeCategories || animeCategories.length === 0) {
-      return res.json(categories);
+      return res.json(forAdmin ? categories : browsableShop);
     }
 
     const animeProducts = await prisma.product.findMany({
@@ -131,7 +127,10 @@ router.get("/", cacheMiddleware(5 * 60 * 1000), async (req, res) => {
       };
     });
 
-    res.json([...categories, ...formattedAnimeCategories]);
+    const frameSeries = forAdmin
+      ? formattedAnimeCategories
+      : formattedAnimeCategories.filter((c) => !isHiddenFromShopBrowse(c));
+    res.json(forAdmin ? [...categories, ...formattedAnimeCategories] : [...browsableShop, ...frameSeries]);
   } catch (error) {
     console.error("Error fetching categories:", error);
     res.status(500).json({ error: error.message });

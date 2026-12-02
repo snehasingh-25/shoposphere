@@ -1,9 +1,15 @@
-/** Shop category used only for catalog wiring — not shown on homepage/category grid. */
+/** Shop categories kept for catalog wiring but hidden from home / category browse UI. */
+const HIDDEN_BROWSE_SLUGS = new Set(["anime-frames", "frames"]);
+
+const HIDDEN_BROWSE_NAMES = new Set(["anime frames", "anime frame", "frames"]);
+
 export function isHiddenShopCategory(category) {
   if (!category) return false;
   const slug = String(category.slug || "").toLowerCase().trim();
   const name = String(category.name || "").trim().toLowerCase();
-  return slug === "anime-frames" || name === "anime frames" || name === "anime frame";
+  if (HIDDEN_BROWSE_SLUGS.has(slug)) return true;
+  if (HIDDEN_BROWSE_NAMES.has(name)) return true;
+  return false;
 }
 
 /** Customer-facing label for a category (hides legacy "Anime Frames" name). */

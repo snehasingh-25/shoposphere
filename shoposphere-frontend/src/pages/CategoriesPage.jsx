@@ -7,6 +7,8 @@ import Categories from "../components/Categories";
 import ProductCard from "../components/ProductCard";
 import { FilterSortButtonRow } from "../components/FilterSortButtons";
 import { categoryDisplayName, isHiddenShopCategory } from "../utils/categoryDisplayName";
+import { getCategoryHeroBanners, getCategoryHeroBannersBySlug } from "../utils/frameCategoryHero";
+import CategoryResponsiveHeroBanner from "../components/CategoryResponsiveHeroBanner";
 
 const SORT_OPTIONS = [
   { value: "default", label: "Featured" },
@@ -568,6 +570,12 @@ export default function CategoriesPage() {
 
   // Removed getCategoryEmoji - all categories use logo as fallback
 
+  const categoryHero = useMemo(() => {
+    if (selectedCategory) return getCategoryHeroBanners(selectedCategory);
+    if (slug) return getCategoryHeroBannersBySlug(slug);
+    return null;
+  }, [selectedCategory, slug]);
+
   if (loading && !selectedCategory) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: "var(--background)" }}>
@@ -596,6 +604,12 @@ export default function CategoriesPage() {
         {/* Products for Selected Category */}
         {selectedCategory && slug && (
           <div ref={categoryProductsRef} className="relative z-10 mt-12">
+            {categoryHero ? (
+              <CategoryResponsiveHeroBanner
+                {...categoryHero}
+                className="mb-8 rounded-2xl overflow-hidden border border-slate-200"
+              />
+            ) : null}
             <div className="mb-8">
               <div className="flex flex-wrap items-center gap-3 mb-2">
                 <h3 className="font-display text-xl font-bold capitalize" style={{ color: "var(--foreground)" }}>

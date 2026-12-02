@@ -1,10 +1,15 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useLayoutEffect, useState, useMemo } from "react";
 import { useSearchParams, useParams, useNavigate } from "react-router-dom";
 import { API } from "../api";
 import ProductCard, { ProductCardSkeleton } from "../components/ProductCard";
 import CustomFrameCard from "../components/CustomFrameCard";
 import AnimeFramesBottomWidget from "../components/AnimeFramesBottomWidget";
 import HeroPromoCarousel from "../components/HeroPromoCarousel";
+import CategoryResponsiveHeroBanner from "../components/CategoryResponsiveHeroBanner";
+import {
+  getCategoryHeroBanners,
+  getCategoryHeroBannersBySlug,
+} from "../utils/frameCategoryHero";
 import AnimeCategoryRow from "../components/AnimeCategoryRow";
 import AnimeSubCategoryGrid from "../components/AnimeSubCategoryGrid";
 import { FRAMES_LANDING_CATEGORY_SLUG } from "../constants/framesBanners";
@@ -89,10 +94,25 @@ export default function AnimeFrames() {
   const [selectedSubSlug, setSelectedSubSlug] = useState("");
   const [selectedSubName, setSelectedSubName] = useState("");
   const [mainParent, setMainParent] = useState(null);
+  const [parentCategoryReady, setParentCategoryReady] = useState(() => !categorySlug);
   const [loading, setLoading] = useState(true);
+
+  useLayoutEffect(() => {
+    if (!categorySlug) {
+      setParentCategoryReady(true);
+      return;
+    }
+    setParentCategoryReady(false);
+    setMainParent((prev) => {
+      if (!prev) return prev;
+      if ((prev.slug || "").toLowerCase() === categorySlug.toLowerCase()) return prev;
+      return null;
+    });
+  }, [categorySlug]);
 
   useEffect(() => {
     if (!categorySlug) {
+      setParentCategoryReady(true);
       setMainParent(null);
       setSelectedSubSlug("");
       setSelectedSubName("");
@@ -109,6 +129,7 @@ export default function AnimeFrames() {
     }
 
     let cancelled = false;
+    setParentCategoryReady(false);
 
     (async () => {
       const shopRes = await fetch(`${API}/categories/by-slug/${encodeURIComponent(categorySlug)}`);
@@ -177,9 +198,13 @@ export default function AnimeFrames() {
           setSelectedSubName("");
         }
       }
-    })().catch(() => {
-      if (!cancelled) setMainParent(null);
-    });
+    })()
+      .catch(() => {
+        if (!cancelled) setMainParent(null);
+      })
+      .finally(() => {
+        if (!cancelled) setParentCategoryReady(true);
+      });
 
     return () => {
       cancelled = true;
@@ -205,6 +230,10 @@ export default function AnimeFrames() {
   const bannerCategorySlug = categorySlug || FRAMES_LANDING_CATEGORY_SLUG;
 
   useEffect(() => {
+    if (getCategoryHeroBannersBySlug(bannerCategorySlug)) {
+      setBanners([]);
+      return;
+    }
     const params = new URLSearchParams({ type: "anime-frames", category: bannerCategorySlug });
     fetch(`${API}/banners?${params}`)
       .then((res) => res.json())
@@ -301,24 +330,75 @@ export default function AnimeFrames() {
   const hasActiveFilter =
     selectedSeries !== "All Series" || Boolean(selectedSubSlug) || Boolean(mainParent);
 
-  const showSubGrid = Boolean(mainParent);
-  const showAnimeSeriesRow = !mainParent;
-  const premiumMode = Boolean(mainParent) && isGlowInDarkCategory(mainParent);
+  const parentCategoryResolving = Boolean(categorySlug) && !parentCategoryReady;
+  const onCategoryRoute = Boolean(categorySlug);
+  const showAnimeSeriesRow =
+    (!onCategoryRoute && !mainParent) ||
+    (onCategoryRoute && parentCategoryReady && !mainParent);
+  const showSubCategoryArea = onCategoryRoute && (parentCategoryResolving || mainParent);
+  const subCategoryParentSlug = mainParent?.slug || categorySlug;
+  const subCategoryParentName = mainParent?.name || selectedSeries || slugToTitle(categorySlug || "");
+  const subCategoryApi = mainParent?.type === "anime" ? "anime-categories" : "categories";
+  const routeCategoryRef = useMemo(() => {
+    if (!categorySlug) return null;
+    return { slug: categorySlug, name: "" };
+  }, [categorySlug]);
+  const premiumMode = isGlowInDarkCategory(mainParent || routeCategoryRef);
+  const categoryHero = useMemo(() => {
+    const parentMatchesRoute =
+      mainParent &&
+      categorySlug &&
+      (mainParent.slug || "").toLowerCase() === categorySlug.toLowerCase();
+    if (parentMatchesRoute) return getCategoryHeroBanners(mainParent);
+    if (categorySlug) return getCategoryHeroBannersBySlug(categorySlug);
+    if (mainParent) return getCategoryHeroBanners(mainParent);
+    return null;
+  }, [mainParent, categorySlug]);
+
+  const showPromoCarousel =
+    !categoryHero && !parentCategoryResolving && (!categorySlug || parentCategoryReady);
 
   return (
     <div
       className={`min-h-screen pb-0 mb-0 ${premiumMode ? "bg-[#0a0a0a]" : ""}`}
       style={{ paddingBottom: 0, marginBottom: 0 }}
     >
-      <HeroPromoCarousel banners={banners} className={premiumMode ? "border-b border-[#39ff14]/20" : ""} />
+      {categoryHero ? (
+        <CategoryResponsiveHeroBanner
+          {...categoryHero}
+          darkBackground={premiumMode}
+          className={
+            premiumMode
+              ? "border-b border-zinc-700/80"
+              : "border-b border-black/10"
+          }
+        />
+      ) : parentCategoryResolving ? (
+        <div
+          className={`w-full border-b ${premiumMode ? "border-[#39ff14]/20 bg-[#0a0a0a]" : "border-black/10 bg-neutral-100"}`}
+          aria-hidden
+        >
+          <div
+            className={`mx-auto w-full max-w-[1600px] min-h-[140px] md:min-h-[280px] ${
+              premiumMode ? "bg-zinc-900/80" : "bg-neutral-200/80"
+            }`}
+          />
+        </div>
+      ) : showPromoCarousel ? (
+        <HeroPromoCarousel
+          banners={banners}
+          useStaticFallback={!categorySlug}
+          className={premiumMode ? "border-b border-[#39ff14]/20" : ""}
+        />
+      ) : null}
 
       {showAnimeSeriesRow && (
         <AnimeCategoryRow selectedSeries={selectedSeries} onSelectSeries={handleSelectSeries} />
       )}
 
-      {showSubGrid && (
+      {showSubCategoryArea && (
         <div className={premiumMode ? "pt-1" : "pt-2"}>
-          {!premiumMode && (
+          {!premiumMode && mainParent && (
             <div className="px-4 sm:px-6 lg:px-8 pb-1 flex items-center gap-2">
               <button
                 type="button"
@@ -349,12 +429,13 @@ export default function AnimeFrames() {
           )}
 
           <AnimeSubCategoryGrid
-            parentSlug={mainParent.slug}
-            parentName={mainParent.name}
+            parentSlug={subCategoryParentSlug}
+            parentName={subCategoryParentName}
             selectedSubSlug={selectedSubSlug}
             onSelectSubCategory={handleSelectSubCategory}
-            api={mainParent.type === "anime" ? "anime-categories" : "categories"}
+            api={subCategoryApi}
             variant={premiumMode ? "premium" : "default"}
+            forceLoading={parentCategoryResolving && !mainParent}
           />
         </div>
       )}

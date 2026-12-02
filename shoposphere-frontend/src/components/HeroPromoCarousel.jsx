@@ -82,7 +82,7 @@ function StaticBannerCarousel({ banners, className = "" }) {
   );
 }
 
-export default function HeroPromoCarousel({ banners, className = "" }) {
+export default function HeroPromoCarousel({ banners, className = "", useStaticFallback = true }) {
   const list = Array.isArray(banners) ? banners : [];
   const perView = usePerView();
   const viewportRef = useRef(null);
@@ -142,6 +142,7 @@ export default function HeroPromoCarousel({ banners, className = "" }) {
   ];
 
   if (list.length === 0) {
+    if (!useStaticFallback) return null;
     return <StaticBannerCarousel banners={STATIC_BANNERS} className={className} />;
   }
 

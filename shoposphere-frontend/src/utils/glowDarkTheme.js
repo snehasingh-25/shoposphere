@@ -3,6 +3,7 @@ const GLOW_DARK_SLUGS = new Set([
   "glow-in-dark",
   "glow-in-the-dark",
   "glow-and-dark",
+  "glow-and-dark-frames",
   "glow-in-dark-frames",
 ]);
 
