@@ -7,6 +7,7 @@ import { optionalCustomerAuth } from "../utils/auth.js";
 import { validateStockForItems, deductStockForOrder } from "../utils/stock.js";
 import { validateCouponForSession } from "./coupons.js";
 import { calculateAuthoritativeFinancialBreakdown } from "../utils/animeFrameBundle.js";
+import { calculateDeliveryCharges, getEstimatedDeliveryForOrder } from "./delivery.js";
 
 const router = express.Router();
 
@@ -15,7 +16,6 @@ const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
 const CART_SESSION_HEADER = "x-cart-session-id";
 const CURRENCY = "INR";
 const COD_ADVANCE_AMOUNT = 199;
-const COD_VERIFICATION_FEE = 40;
 
 function getSessionId(req) {
   return req.headers[CART_SESSION_HEADER]?.trim() || req.body?.sessionId?.trim() || null;
@@ -25,21 +25,12 @@ function getPaymentMethod(req) {
   return String(req.body?.paymentMethod || "online").trim().toLowerCase() === "cod" ? "cod" : "online";
 }
 
-function calculatePaymentBreakdown(subtotal, deliveryFee, paymentMethod, discountAmount = 0) {
-  const codFee = paymentMethod === "cod" ? COD_VERIFICATION_FEE : 0;
-  const prepaidDiscount = paymentMethod === "online" ? COD_VERIFICATION_FEE : 0;
-  const total = Math.max(0, subtotal - discountAmount + deliveryFee + codFee - prepaidDiscount);
+function codPaymentAmounts(finalTotal, paymentMethod) {
+  const total = finalTotal;
   const advancePaidNow = paymentMethod === "cod" ? Math.min(COD_ADVANCE_AMOUNT, total) : total;
   const remainingCodAmount = paymentMethod === "cod" ? Math.max(total - advancePaidNow, 0) : 0;
-
-  return {
-    codFee,
-    prepaidDiscount,
-    total,
-    advancePaidNow,
-    remainingCodAmount,
-    amountToPay: paymentMethod === "cod" ? advancePaidNow : total,
-  };
+  const amountToPay = paymentMethod === "cod" ? advancePaidNow : total;
+  return { advancePaidNow, remainingCodAmount, amountToPay };
 }
 
 /** GET /payments/config — return Razorpay key_id for frontend checkout (public, safe to expose) */
@@ -109,9 +100,7 @@ router.post("/create-order", optionalCustomerAuth, async (req, res) => {
     });
 
     const total = financialBreakdown.finalTotal;
-    const advancePaidNow = paymentMethod === "cod" ? Math.min(COD_ADVANCE_AMOUNT, total) : total;
-    const remainingCodAmount = paymentMethod === "cod" ? Math.max(total - advancePaidNow, 0) : 0;
-    const amountToPay = paymentMethod === "cod" ? advancePaidNow : total;
+    const { advancePaidNow, remainingCodAmount, amountToPay } = codPaymentAmounts(total, paymentMethod);
 
     if (total <= 0) {
       return res.status(400).json({ error: "Invalid cart total" });
@@ -237,7 +226,40 @@ router.post("/verify", optionalCustomerAuth, async (req, res) => {
       validatedCouponId = couponResult.coupon.id;
     }
 
-    const paymentBreakdown = calculatePaymentBreakdown(subtotal, deliveryFee, paymentMethod, discountAmount);
+    const activeBundles = await prisma.animeFrameBundle.findMany({
+      where: { isActive: true },
+      orderBy: [{ displayOrder: "asc" }, { quantity: "asc" }],
+    });
+
+    const financialBreakdown = calculateAuthoritativeFinancialBreakdown({
+      items,
+      activeBundles,
+      couponDiscount: discountAmount,
+      deliveryFee,
+      paymentMethod,
+    });
+
+    const { advancePaidNow, remainingCodAmount, amountToPay } = codPaymentAmounts(
+      financialBreakdown.finalTotal,
+      paymentMethod
+    );
+
+    const expectedAmountPaise = Math.round(amountToPay * 100);
+    try {
+      const razorpay = getRazorpayInstance();
+      const rpOrder = await razorpay.orders.fetch(razorpayOrderId);
+      if (Number(rpOrder.amount) !== expectedAmountPaise) {
+        return res.status(400).json({ error: "Payment amount does not match order total" });
+      }
+    } catch (amountErr) {
+      console.error("Razorpay order amount validation failed:", amountErr);
+      return res.status(400).json({ error: "Could not validate payment amount" });
+    }
+
+    const bundleInfo = financialBreakdown.bundleInfo;
+    const bundleName = bundleInfo?.currentBundle?.name || null;
+    const bundleQuantity = bundleInfo?.currentBundle?.quantity || null;
+    const bundlePrice = bundleInfo?.currentBundle?.price ?? null;
 
     const estimatedDeliveryDate = await getEstimatedDeliveryForOrder();
 
@@ -262,19 +284,23 @@ router.post("/verify", optionalCustomerAuth, async (req, res) => {
           addressPincode: pincode.trim(),
           addressLatitude: addressLat,
           addressLongitude: addressLng,
-          total: paymentBreakdown.total,
+          total: financialBreakdown.finalTotal,
           status: "confirmed",
           carrierType,
           paymentMethod,
           razorpayOrderId,
           razorpayPaymentId,
           userId,
-          deliveryFee,
+          deliveryFee: financialBreakdown.deliveryFee,
           couponCode: couponCode || null,
-          discountAmount,
-          codFee: paymentBreakdown.codFee,
-          codAdvancePaid: paymentBreakdown.advancePaidNow,
-          codRemainingAmount: paymentBreakdown.remainingCodAmount,
+          discountAmount: financialBreakdown.couponDiscount,
+          bundleDiscount: financialBreakdown.bundleDiscount,
+          bundleName,
+          bundleQuantity,
+          bundlePrice,
+          codFee: financialBreakdown.codFee,
+          codAdvancePaid: advancePaidNow,
+          codRemainingAmount: remainingCodAmount,
           estimatedDeliveryDate: estimatedDeliveryDate ? new Date(estimatedDeliveryDate) : null,
           notes: notesFromCheckout,
           items: {
@@ -296,9 +322,14 @@ router.post("/verify", optionalCustomerAuth, async (req, res) => {
         },
       });
       // Record coupon usage
-      if (validatedCouponId && discountAmount > 0) {
+      if (validatedCouponId && financialBreakdown.couponDiscount > 0) {
         await tx.couponUsage.create({
-          data: { couponId: validatedCouponId, userId, orderId: newOrder.id, discountAmount },
+          data: {
+            couponId: validatedCouponId,
+            userId,
+            orderId: newOrder.id,
+            discountAmount: financialBreakdown.couponDiscount,
+          },
         });
         await tx.coupon.update({
           where: { id: validatedCouponId },

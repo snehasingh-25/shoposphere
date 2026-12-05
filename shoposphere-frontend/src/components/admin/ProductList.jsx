@@ -4,10 +4,30 @@ import { cloneProductForDuplicate } from "../../utils/cloneProductForDuplicate";
 import OrderableList from "./OrderableList";
 import AdminProductListRow from "./AdminProductListRow";
 
-export default function ProductList({ products, onEdit, onDelete }) {
+export default function ProductList({ products, onEdit, onDelete, onRefresh }) {
   const toast = useToast();
 
   const safeProducts = Array.isArray(products) ? products : [];
+
+  const handleToggleFrameActive = async (product) => {
+    if (!product?.isAnimeFrame) return;
+    try {
+      const res = await fetch(`${API}/anime-frames/${product.id}/toggle-active`, {
+        method: "PATCH",
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        toast.success(data.isActive ? "Frame is now visible on the storefront" : "Frame hidden from storefront");
+        if (onRefresh) onRefresh();
+        else if (onDelete) onDelete();
+      } else {
+        toast.error(data.error || "Failed to update visibility");
+      }
+    } catch (error) {
+      toast.error(error.message || "Failed to update visibility");
+    }
+  };
 
   const handleDelete = async (productId) => {
     if (!confirm("Are you sure you want to delete this product?")) return;
@@ -56,6 +76,7 @@ export default function ProductList({ products, onEdit, onDelete }) {
         onEdit={onEdit}
         onDuplicate={() => onEdit(cloneProductForDuplicate(product))}
         onDelete={handleDelete}
+        onToggleFrameActive={product.isAnimeFrame ? () => handleToggleFrameActive(product) : undefined}
         isDragging={isDragging}
         showKeywordTags={false}
       />

@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { API } from "../api";
 import { useToast } from "../context/ToastContext";
@@ -16,18 +16,25 @@ import AnnouncementForm from "../components/admin/AnnouncementForm";
 import AnnouncementList from "../components/admin/AnnouncementList";
 import AdminSearchBar from "../components/admin/AdminSearchBar";
 import AdminAnimeCategoriesPage from "./admin/AdminAnimeCategoriesPage";
-import AdminAnimeFramesPage from "./admin/AdminAnimeFramesPage";
 
 const DASHBOARD_TABS = ["products", "categories", "announcements", "reels", "messages"];
 
+function buildDashboardSearchParams(searchParams, patch = {}) {
+  const next = new URLSearchParams(searchParams);
+  Object.entries(patch).forEach(([key, value]) => {
+    if (value == null || value === "") next.delete(key);
+    else next.set(key, String(value));
+  });
+  next.delete("catalog");
+  return next;
+}
+
 export default function AdminDashboard() {
-  const { logout, user } = useAuth();
-  const navigate = useNavigate();
+  const { logout } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const tabFromUrl = searchParams.get("tab") || "products";
-  const productCatalog = searchParams.get("catalog") === "frames" ? "frames" : "shop";
-  const frameEditId = searchParams.get("edit") || null;
+  const editIdParam = searchParams.get("edit");
   const [activeTab, setActiveTab] = useState(DASHBOARD_TABS.includes(tabFromUrl) ? tabFromUrl : "products");
 
   useEffect(() => {
@@ -37,10 +44,20 @@ export default function AdminDashboard() {
       return;
     }
     setActiveTab("products");
-    setSearchParams({}, { replace: true });
-  }, [searchParams, setSearchParams]);
+    setSearchParams(buildDashboardSearchParams(searchParams), { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (searchParams.get("catalog")) {
+      setSearchParams(buildDashboardSearchParams(searchParams), { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [animeCategories, setAnimeCategories] = useState([]);
   const [messages, setMessages] = useState([]);
   const [reels, setReels] = useState([]);
   const [banners, setBanners] = useState([]);
@@ -52,27 +69,25 @@ export default function AdminDashboard() {
   const [editingBanner, setEditingBanner] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
   const [editingAnnouncement, setEditingAnnouncement] = useState(null);
+  const openedEditFromUrlRef = useRef(null);
 
   useEffect(() => {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, productCatalog]);
+  }, [activeTab]);
 
   const loadData = async () => {
-    if (activeTab === "products" && productCatalog === "frames") {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     try {
-      if (activeTab === "products" && productCatalog === "shop") {
-        const [productsRes, categoriesRes] = await Promise.all([
-          fetch(`${API}/products?isAnimeFrame=false&all=true`),
-          fetch(`${API}/categories?includeAnime=false`),
+      if (activeTab === "products") {
+        const [productsRes, categoriesRes, animeCatsRes] = await Promise.all([
+          fetch(`${API}/products?all=true`, { credentials: "include" }),
+          fetch(`${API}/categories?includeAnime=true`),
+          fetch(`${API}/anime-categories/all`, { credentials: "include" }).catch(() => null),
         ]);
-        
+
         if (!productsRes.ok) {
-          const errorData = await productsRes.json();
+          const errorData = await productsRes.json().catch(() => ({}));
           console.error("Error fetching products:", errorData);
           toast.error(`Error loading products: ${errorData.error || productsRes.statusText}`);
           setProducts([]);
@@ -80,13 +95,26 @@ export default function AdminDashboard() {
           const productsData = await productsRes.json();
           setProducts(Array.isArray(productsData) ? productsData : []);
         }
-        
+
         if (categoriesRes.ok) {
           const categoriesData = await categoriesRes.json();
           setCategories(Array.isArray(categoriesData) ? categoriesData : []);
         }
+
+        let loadedAnimeCats = [];
+        if (animeCatsRes && animeCatsRes.ok) {
+          const catData = await animeCatsRes.json();
+          if (Array.isArray(catData)) loadedAnimeCats = catData;
+        } else {
+          const pubCatRes = await fetch(`${API}/anime-categories`).catch(() => null);
+          if (pubCatRes && pubCatRes.ok) {
+            const pubCatData = await pubCatRes.json();
+            if (Array.isArray(pubCatData)) loadedAnimeCats = pubCatData;
+          }
+        }
+        setAnimeCategories(loadedAnimeCats);
       } else if (activeTab === "categories") {
-        const res = await fetch(`${API}/categories?includeAnime=false`); // Regular categories only for admin CRUD
+        const res = await fetch(`${API}/categories?includeAnime=false`);
         if (res.ok) {
           const data = await res.json();
           setCategories(data);
@@ -136,9 +164,60 @@ export default function AdminDashboard() {
     }
   };
 
+  useEffect(() => {
+    if (activeTab !== "products" || !editIdParam) return;
+    const id = parseInt(editIdParam, 10);
+    if (!Number.isFinite(id)) return;
+    if (openedEditFromUrlRef.current === id && editingProduct?.id === id) return;
+
+    const fromList = products.find((p) => p.id === id);
+    if (fromList) {
+      openedEditFromUrlRef.current = id;
+      setEditingProduct(fromList);
+      return;
+    }
+
+    if (loading) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API}/products/${id}`, { credentials: "include" });
+        if (!res.ok) {
+          if (!cancelled) toast.error("Could not load product for editing");
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          openedEditFromUrlRef.current = id;
+          setEditingProduct(data);
+        }
+      } catch {
+        if (!cancelled) toast.error("Could not load product for editing");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, editIdParam, products, loading, editingProduct?.id, toast]);
+
+  const clearProductEditQuery = () => {
+    if (!searchParams.get("edit") && !searchParams.get("kind")) return;
+    setSearchParams(buildDashboardSearchParams(searchParams, { edit: null, kind: null }), { replace: true });
+  };
+
   const handleProductSave = () => {
     setEditingProduct(null);
+    openedEditFromUrlRef.current = null;
+    clearProductEditQuery();
     loadData();
+  };
+
+  const handleProductCancel = () => {
+    setEditingProduct(null);
+    openedEditFromUrlRef.current = null;
+    clearProductEditQuery();
   };
 
   const handleCategorySave = () => {
@@ -177,24 +256,17 @@ export default function AdminDashboard() {
   const setTab = (tabId) => {
     setActiveTab(tabId);
     setEditingProduct(null);
+    openedEditFromUrlRef.current = null;
     setEditingCategory(null);
     setEditingReel(null);
     setEditingBanner(null);
     setEditingAnnouncement(null);
     if (DASHBOARD_TABS.includes(tabId)) {
-      setSearchParams(tabId === "products" ? {} : { tab: tabId });
+      setSearchParams(
+        tabId === "products" ? buildDashboardSearchParams(searchParams, { edit: null, kind: null }) : { tab: tabId },
+        { replace: true }
+      );
     }
-  };
-
-  const setProductCatalog = (catalog) => {
-    setEditingProduct(null);
-    if (catalog === "frames") {
-      setSearchParams({ catalog: "frames" });
-    } else {
-      const tab = searchParams.get("tab");
-      setSearchParams(tab && tab !== "products" ? { tab } : {});
-    }
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleAdminSearchProductSelect = (product) => {
@@ -203,14 +275,8 @@ export default function AdminDashboard() {
     setEditingReel(null);
     setEditingBanner(null);
     setEditingAnnouncement(null);
-    if (product?.isAnimeFrame) {
-      setSearchParams({ catalog: "frames", edit: String(product.id) });
-      setEditingProduct(null);
-    } else {
-      const tab = searchParams.get("tab");
-      setSearchParams(tab && tab !== "products" ? { tab } : {});
-      setEditingProduct(product);
-    }
+    setSearchParams(buildDashboardSearchParams(searchParams, { edit: String(product.id), kind: null }), { replace: true });
+    setEditingProduct(product);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -226,7 +292,6 @@ export default function AdminDashboard() {
 
   return (
     <>
-      {/* Mobile-only: horizontal tabs (desktop uses AdminLayout sidebar) */}
       <div className="lg:hidden px-2 sm:px-4 lg:px-6 pt-4">
         <div className="flex gap-2 overflow-x-auto pb-2">
           {tabs.map((tab) =>
@@ -258,73 +323,43 @@ export default function AdminDashboard() {
       </div>
 
       <div className="px-2 sm:px-4 lg:px-6 py-6">
-          <div className="mb-5">
-            <AdminSearchBar
-              onSelectProduct={handleAdminSearchProductSelect}
-              onSelectCategory={handleAdminSearchCategorySelect}
-            />
+        <div className="mb-5">
+          <AdminSearchBar onSelectProduct={handleAdminSearchProductSelect} onSelectCategory={handleAdminSearchCategorySelect} />
+        </div>
+        {loading ? (
+          <div
+            className="rounded-lg shadow p-12 text-center"
+            style={{ backgroundColor: "var(--background)", border: "1px solid var(--border)" }}
+          >
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto mb-4" style={{ borderColor: "var(--primary)" }} />
+            <p style={{ color: "var(--foreground)" }}>Loading...</p>
           </div>
-          {/* Content */}
-          {loading ? (
-            <div className="rounded-lg shadow p-12 text-center" style={{ backgroundColor: "var(--background)", border: "1px solid var(--border)" }}>
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto mb-4" style={{ borderColor: "var(--primary)" }}></div>
-              <p style={{ color: "var(--foreground)" }}>Loading...</p>
-            </div>
-          ) : (
-            <>
+        ) : (
+          <>
             {activeTab === "products" && (
               <div>
-                <div
-                  className="flex flex-wrap gap-2 mb-6 p-1 rounded-xl border"
-                  style={{ borderColor: "var(--border)", backgroundColor: "var(--secondary)" }}
-                  role="tablist"
-                  aria-label="Product catalog type"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={productCatalog === "shop"}
-                    onClick={() => setProductCatalog("shop")}
-                    className="px-4 py-2.5 rounded-lg text-sm font-bold transition-all"
-                    style={{
-                      backgroundColor: productCatalog === "shop" ? "var(--primary)" : "transparent",
-                      color: productCatalog === "shop" ? "var(--primary-foreground)" : "var(--foreground)",
-                    }}
-                  >
-                    Shop products
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={productCatalog === "frames"}
-                    onClick={() => setProductCatalog("frames")}
-                    className="px-4 py-2.5 rounded-lg text-sm font-bold transition-all"
-                    style={{
-                      backgroundColor: productCatalog === "frames" ? "var(--primary)" : "transparent",
-                      color: productCatalog === "frames" ? "var(--primary-foreground)" : "var(--foreground)",
-                    }}
-                  >
-                    Frames
-                  </button>
-                </div>
-
-                {productCatalog === "shop" ? (
-                  <>
-                    <ProductForm
-                      product={editingProduct}
-                      categories={categories}
-                      onSave={handleProductSave}
-                      onCancel={() => setEditingProduct(null)}
-                    />
-                    <ProductList
-                      products={products}
-                      onEdit={setEditingProduct}
-                      onDelete={loadData}
-                    />
-                  </>
-                ) : (
-                  <AdminAnimeFramesPage embedded initialEditId={frameEditId} />
-                )}
+                <ProductForm
+                  product={editingProduct}
+                  categories={categories}
+                  animeCategories={animeCategories}
+                  onSave={handleProductSave}
+                  onCancel={handleProductCancel}
+                />
+                <ProductList
+                  products={products}
+                  onEdit={(p) => {
+                    setEditingProduct(p);
+                    openedEditFromUrlRef.current = p?.id ?? null;
+                    if (p?.id != null) {
+                      setSearchParams(buildDashboardSearchParams(searchParams, { edit: String(p.id), kind: null }), {
+                        replace: true,
+                      });
+                    }
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  onDelete={loadData}
+                  onRefresh={loadData}
+                />
               </div>
             )}
 
@@ -353,7 +388,9 @@ export default function AdminDashboard() {
                   }}
                   onDelete={loadData}
                   onEditProduct={(product) => {
-                    setSearchParams({ tab: "products", catalog: "shop" });
+                    setSearchParams(buildDashboardSearchParams(searchParams, { tab: "products", edit: String(product.id) }), {
+                      replace: true,
+                    });
                     setActiveTab("products");
                     setEditingProduct(product);
                     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -367,39 +404,21 @@ export default function AdminDashboard() {
 
             {activeTab === "announcements" && (
               <div>
-                <AnnouncementForm
-                  announcement={editingAnnouncement}
-                  onSave={handleAnnouncementSave}
-                  onCancel={() => setEditingAnnouncement(null)}
-                />
-                <AnnouncementList
-                  announcements={announcements}
-                  onEdit={setEditingAnnouncement}
-                  onDelete={loadData}
-                />
+                <AnnouncementForm announcement={editingAnnouncement} onSave={handleAnnouncementSave} onCancel={() => setEditingAnnouncement(null)} />
+                <AnnouncementList announcements={announcements} onEdit={setEditingAnnouncement} onDelete={loadData} />
               </div>
             )}
 
             {activeTab === "reels" && (
               <div>
-                <ReelForm
-                  reel={editingReel}
-                  onSave={handleReelSave}
-                  onCancel={() => setEditingReel(null)}
-                />
-                <ReelList
-                  reels={reels}
-                  onEdit={setEditingReel}
-                  onDelete={loadData}
-                />
+                <ReelForm reel={editingReel} onSave={handleReelSave} onCancel={() => setEditingReel(null)} />
+                <ReelList reels={reels} onEdit={setEditingReel} onDelete={loadData} />
               </div>
             )}
 
-            {activeTab === "messages" && (
-              <MessageList messages={messages} onUpdate={loadData} />
-            )}
-            </>
-          )}
+            {activeTab === "messages" && <MessageList messages={messages} onUpdate={loadData} />}
+          </>
+        )}
       </div>
     </>
   );

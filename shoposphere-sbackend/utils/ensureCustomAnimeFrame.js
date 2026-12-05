@@ -10,9 +10,14 @@ export const CUSTOM_ANIME_FRAME_NAME = "Customize Your Own Frame";
 export async function ensureCustomAnimeFrame() {
   try {
     // 1. Ensure Anime Frames category exists
-    let category = await prisma.category.findUnique({
-      where: { slug: ANIME_FRAMES_CATEGORY_SLUG },
+    let category = await prisma.category.findFirst({
+      where: { slug: ANIME_FRAMES_CATEGORY_SLUG, parentId: null },
     });
+    if (!category) {
+      category = await prisma.category.findFirst({
+        where: { slug: ANIME_FRAMES_CATEGORY_SLUG },
+      });
+    }
 
     if (!category) {
       category = await prisma.category.create({
@@ -49,6 +54,8 @@ export async function ensureCustomAnimeFrame() {
             "personalized",
             "Customize Your Own Frame",
           ]),
+          isAnimeFrame: true,
+          isActive: true,
           isCustomizable: true,
           customizationLabel: "Upload Your Photo",
           customizationSettings: JSON.stringify({
@@ -71,9 +78,19 @@ export async function ensureCustomAnimeFrame() {
       await prisma.product.update({
         where: { id: product.id },
         data: {
+          isAnimeFrame: true,
+          isActive: true,
           isCustomizable: true,
           customizationLabel: "Upload Your Photo",
           order: -1,
+          customizationSettings: JSON.stringify({
+            enabled: true,
+            maxUploadImages: 1,
+            allowedImageTypes: ["jpg", "jpeg", "png", "webp"],
+            maxImageSizeMb: 25,
+            nameRequired: false,
+            messageRequired: false,
+          }),
         },
       });
 

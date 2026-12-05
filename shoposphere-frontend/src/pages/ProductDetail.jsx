@@ -10,6 +10,7 @@ import { initializeInstagramEmbeds } from "../utils/instagramEmbed";
 import { useUserAuth } from "../context/UserAuthContext";
 import { useRecentlyViewed } from "../context/RecentlyViewedContext";
 import CustomizationSection from "../components/CustomizationSection";
+import ProductCustomizationModal from "../components/ProductCustomizationModal";
 import ProductTrustBadges from "../components/ProductTrustBadges";
 import AvailableCoupons from "../components/AvailableCoupons";
 import SizeChartModal from "../components/SizeChartModal";
@@ -214,6 +215,7 @@ export default function ProductDetail() {
   });
   const [customizationErrors, setCustomizationErrors] = useState({});
   const [customizationUploading, setCustomizationUploading] = useState(false);
+  const [customizationModalOpen, setCustomizationModalOpen] = useState(false);
 
   const isWishlisted = product ? isInWishlist(product.id) : false;
   const isWishlistToggling = product && togglingId === product.id;
@@ -307,6 +309,11 @@ export default function ProductDetail() {
   const activeInstagramUrl = activeMedia?.type === "instagram" ? activeMedia.url : null;
   const customizationSettings = product?.customizationSettings?.enabled ? product.customizationSettings : null;
 
+  const frameCustomizationModal = useMemo(() => {
+    if (!product || !isAnimeFrame) return false;
+    return Boolean(product.isCustomizable || customizationSettings);
+  }, [product, isAnimeFrame, customizationSettings]);
+
   const weightOptionsParsed = useMemo(() => parseWeightOptionsSafe(product), [product]);
 
   const resolvedPricing = useMemo(
@@ -320,12 +327,14 @@ export default function ProductDetail() {
     fetch(`${API}/products/${id}`, { signal: ac.signal })
       .then((res) => res.json())
       .then((data) => {
-        if ((data?.name || "").trim().toLowerCase() === "customize your own frame") {
-          navigate("/anime-frames/customize", { replace: true });
-          return;
-        }
-
         setProduct(data);
+        if (
+          data?.isAnimeFrame &&
+          (data.isCustomizable || data.customizationSettings?.enabled) &&
+          (data.name || "").trim().toLowerCase() === "customize your own frame"
+        ) {
+          setCustomizationModalOpen(true);
+        }
         if (data?.id) addViewed(data.id);
 
         const initialColorId = Array.isArray(data?.colors) && data.colors.length > 0 ? data.colors[0].id : null;
@@ -719,8 +728,10 @@ export default function ProductDetail() {
 
   const stickyCanAdd = useMemo(() => {
     if (!product) return false;
-    return !outOfStock && canSelectForCart;
-  }, [product, outOfStock, canSelectForCart]);
+    if (outOfStock) return false;
+    if (frameCustomizationModal) return true;
+    return canSelectForCart;
+  }, [product, outOfStock, canSelectForCart, frameCustomizationModal]);
 
   const stickyPriceText = useMemo(() => {
     if (!product) return "Select size/weight";
@@ -1206,7 +1217,7 @@ export default function ProductDetail() {
                       />
                     </div>
 
-                    {customizationSettings ? (
+                    {customizationSettings && !frameCustomizationModal ? (
                       <CustomizationSection
                         settings={customizationSettings}
                         value={customization}
@@ -1231,21 +1242,39 @@ export default function ProductDetail() {
                     </div>
 
                     <div className="space-y-4 pt-3">
-                      <BuyNowButton
-                        onClick={handleBuyNow}
-                        disabled={outOfStock || !canSelectForCart}
-                      >
-                        {outOfStock ? "Out of stock" : "Buy now"}
-                      </BuyNowButton>
+                      {frameCustomizationModal ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setCustomizationModalOpen(true)}
+                            disabled={outOfStock}
+                            className="w-full bg-[#1a1c1d] text-white py-3.5 sm:py-4 rounded-full font-bold uppercase tracking-[0.12em] text-[11px] sm:text-xs hover:brightness-110 transition-all active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed shadow-md"
+                          >
+                            {outOfStock ? "Out of stock" : "Customize now"}
+                          </button>
+                          <p className="text-center text-xs text-[#474747]">
+                            Upload your photo, pick design &amp; size, then add to basket.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <BuyNowButton
+                            onClick={handleBuyNow}
+                            disabled={outOfStock || !canSelectForCart}
+                          >
+                            {outOfStock ? "Out of stock" : "Buy now"}
+                          </BuyNowButton>
 
-                      <button
-                        type="button"
-                        onClick={handleAddToCart}
-                        disabled={outOfStock || !canSelectForCart}
-                        className="w-full bg-white text-[#1a1c1d] py-3.5 sm:py-4 rounded-full font-bold uppercase tracking-[0.12em] text-[11px] sm:text-xs border border-black/15 hover:border-black/30 hover:bg-[#f9f9fb] transition-all active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed"
-                      >
-                        {outOfStock ? "Out of stock" : "Add to cart"}
-                      </button>
+                          <button
+                            type="button"
+                            onClick={handleAddToCart}
+                            disabled={outOfStock || !canSelectForCart}
+                            className="w-full bg-white text-[#1a1c1d] py-3.5 sm:py-4 rounded-full font-bold uppercase tracking-[0.12em] text-[11px] sm:text-xs border border-black/15 hover:border-black/30 hover:bg-[#f9f9fb] transition-all active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed"
+                          >
+                            {outOfStock ? "Out of stock" : "Add to cart"}
+                          </button>
+                        </>
+                      )}
                     </div>
                     <p className="text-center text-[10px] text-[#474747] uppercase tracking-tight">
                       Curated with care · Packed with intent — Descko
@@ -1626,30 +1655,50 @@ export default function ProductDetail() {
                       {outOfStock ? "—" : stickyPriceText}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleAddToCart}
-                    disabled={!stickyCanAdd}
-                    className="shrink-0 px-3.5 py-3 rounded-full font-bold uppercase tracking-wider text-[10px] border border-black/15 bg-white text-[#1a1c1d] transition-all active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed min-h-[44px]"
-                    aria-label="Add to cart"
-                  >
-                    Cart
-                  </button>
-                  <div className="shrink-0 w-[min(48%,11rem)] sm:w-44">
-                    <BuyNowButton
-                      variant="sticky"
-                      onClick={handleBuyNow}
-                      disabled={!stickyCanAdd}
-                    >
-                      {outOfStock ? "Sold out" : "Buy now"}
-                    </BuyNowButton>
-                  </div>
+                  {frameCustomizationModal ? (
+                    <div className="shrink-0 flex-1 max-w-[14rem] ml-auto">
+                      <button
+                        type="button"
+                        onClick={() => setCustomizationModalOpen(true)}
+                        disabled={!stickyCanAdd}
+                        className="w-full min-h-[44px] px-4 py-3 rounded-full font-bold uppercase tracking-wider text-[10px] bg-[#1a1c1d] text-white transition-all active:scale-[0.97] disabled:opacity-45"
+                      >
+                        {outOfStock ? "Sold out" : "Customize"}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleAddToCart}
+                        disabled={!stickyCanAdd}
+                        className="shrink-0 px-3.5 py-3 rounded-full font-bold uppercase tracking-wider text-[10px] border border-black/15 bg-white text-[#1a1c1d] transition-all active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed min-h-[44px]"
+                        aria-label="Add to cart"
+                      >
+                        Cart
+                      </button>
+                      <div className="shrink-0 w-[min(48%,11rem)] sm:w-44">
+                        <BuyNowButton variant="sticky" onClick={handleBuyNow} disabled={!stickyCanAdd}>
+                          {outOfStock ? "Sold out" : "Buy now"}
+                        </BuyNowButton>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      <ProductCustomizationModal
+        open={customizationModalOpen && frameCustomizationModal}
+        onClose={() => setCustomizationModalOpen(false)}
+        product={product}
+        maxQuantity={maxQty}
+        isWishlisted={isWishlisted}
+        onAddToWishlist={() => product && toggleWishlist(product.id)}
+      />
 
       <SizeChartModal
         isOpen={isSizeChartOpen}

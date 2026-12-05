@@ -3,7 +3,11 @@ import prisma from "../prisma.js";
 import { cacheMiddleware } from "../utils/cache.js";
 import { publicBrowseRateLimiter } from "../utils/rateLimit.js";
 import { getReviewStatsMap, withReviewStats } from "../utils/reviewStats.js";
-import { filterBrowsableShopCategories, isHiddenFromShopBrowse } from "../utils/categoryBrowse.js";
+import {
+  filterBrowsableShopCategories,
+  isHiddenFromShopBrowse,
+  sortBrowsableCategories,
+} from "../utils/categoryBrowse.js";
 
 const router = express.Router();
 
@@ -248,9 +252,9 @@ router.get("/", publicBrowseRateLimiter, cacheMiddleware(5 * 60 * 1000), async (
       _count: { products: 0 },
     }));
 
-    const shopCategories = filterBrowsableShopCategories(categories);
+    const shopCategories = sortBrowsableCategories(filterBrowsableShopCategories(categories));
     const frameSeriesOnHome = formattedAnimeCategories.filter((c) => !isHiddenFromShopBrowse(c));
-    const allCategories = [...shopCategories, ...frameSeriesOnHome];
+    const allCategories = sortBrowsableCategories([...shopCategories, ...frameSeriesOnHome]);
 
     const productIds = [
       ...products.map((p) => p.id),

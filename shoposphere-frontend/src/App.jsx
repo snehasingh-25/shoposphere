@@ -143,10 +143,7 @@ export default function App() {
                 <Route path="anime-bundles" element={<AdminAnimeBundlesPage />} />
                 <Route path="anime-categories" element={<AdminAnimeCategoriesPage />} />
                 <Route path="anime-designs" element={<AdminAnimeDesignsPage />} />
-                <Route
-                  path="anime-frames"
-                  element={<Navigate to="/admin/dashboard?catalog=frames" replace />}
-                />
+                <Route path="anime-frames" element={<Navigate to="/admin/dashboard" replace />} />
                 <Route path="hang-frame-video" element={<AdminHangFrameVideoPage />} />
                 <Route path="frames-banners" element={<AdminFramesBannersPage />} />
                 <Route path="search" element={<AdminSearchResultsPage />} />

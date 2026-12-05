@@ -93,6 +93,8 @@ async function hydrateCartItems(items) {
           }
         }
       }
+      const whatsappMatch = item.customMessage?.match(/WhatsApp:\s*([+\d\s-]+)/i);
+      const customizationWhatsapp = whatsappMatch ? whatsappMatch[1].replace(/\D/g, "") : null;
       const variantId = variant.id;
 
       const quantity = Math.max(1, item.quantity);
@@ -122,6 +124,7 @@ async function hydrateCartItems(items) {
         customImagePreviewUrl: getCustomizationPreviewUrl(item.customImageUrl),
         isCustomized: Boolean(item.customName || item.customMessage || item.customImageUrl),
         selectedDesignName,
+        customizationWhatsapp,
         isAnimeFrame,
         categories: product.categories?.map((pc) => pc.category) || [],
       };

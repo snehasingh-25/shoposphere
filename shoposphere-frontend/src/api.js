@@ -1,6 +1,5 @@
-// API URL - uses environment variable in production, localhost in development
-export const API = import.meta.env.VITE_API_URL;
-//export const API = "http://localhost:3004";
+// API URL — VITE_API_URL in production; localhost fallback for local dev without .env
+export const API = (import.meta.env.VITE_API_URL || "http://localhost:3004").replace(/\/$/, "");
 export async function uploadCustomizationImages(productId, files) {
 	const formData = new FormData();
 	for (const file of files || []) {

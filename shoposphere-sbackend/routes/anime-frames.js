@@ -6,6 +6,8 @@ import { cacheMiddleware, invalidateCache } from "../utils/cache.js";
 import { publicBrowseRateLimiter } from "../utils/rateLimit.js";
 import { ANIME_FRAMES_CATEGORY_SLUG } from "../utils/animeFrameBundle.js";
 import { hardprintFieldsFromRequest } from "../utils/hardprintVideo.js";
+import { normalizeCustomizationSettings } from "../utils/customization.js";
+import { ensureCustomAnimeFrame, CUSTOM_ANIME_FRAME_NAME } from "../utils/ensureCustomAnimeFrame.js";
 
 const router = express.Router();
 
@@ -18,6 +20,23 @@ function parseJsonArray(raw) {
   } catch {
     return [];
   }
+}
+
+/** Merge shop category links; always keeps the internal anime-frames category when present. */
+async function syncFrameShopCategories(productId, categoryIdsRaw, animeCatId) {
+  const extraIds = parseJsonArray(categoryIdsRaw)
+    .map((id) => Number(id))
+    .filter((id) => Number.isFinite(id) && id > 0);
+  const unique = new Set(extraIds);
+  if (animeCatId) unique.add(Number(animeCatId));
+
+  await prisma.productCategory.deleteMany({ where: { productId } });
+  if (unique.size === 0) return;
+
+  await prisma.productCategory.createMany({
+    data: [...unique].map((categoryId) => ({ productId, categoryId })),
+    skipDuplicates: true,
+  });
 }
 
 function deriveSizesFromVariants(variants = []) {
@@ -68,8 +87,39 @@ function normalizeAnimeFrameProduct(p) {
     minPrice: (p.variants || []).length > 0
       ? Math.min(...p.variants.map((v) => Number(v.price || 0)))
       : (p.originalPrice || 699),
+    isCustomizable: Boolean(p.isCustomizable),
+    customizationLabel: p.customizationLabel || null,
+    customizationSettings:
+      normalizeCustomizationSettings(p.customizationSettings) ||
+      (p.isCustomizable ? { enabled: true } : null),
   };
 }
+
+// ─── GET /anime-frames/customize-product (Public — Customize Your Own Frame) ─
+router.get("/customize-product", publicBrowseRateLimiter, cacheMiddleware(2 * 60 * 1000), async (req, res) => {
+  try {
+    await ensureCustomAnimeFrame();
+    const product = await prisma.product.findFirst({
+      where: {
+        name: CUSTOM_ANIME_FRAME_NAME,
+        isActive: true,
+      },
+      include: {
+        variants: { orderBy: { id: "asc" } },
+        categories: { include: { category: true } },
+      },
+    });
+    if (!product) {
+      return res.status(404).json({ error: "Custom frame product is not available" });
+    }
+    res.json(normalizeAnimeFrameProduct(product));
+  } catch (error) {
+    console.error("Error loading customize-your-own frame product:", error);
+    res.status(500).json({
+      error: "Could not load the custom frame product. Restart the server or check Admin → Products.",
+    });
+  }
+});
 
 // ─── GET /anime-frames (Public Active Anime Frames) ───────────────────────────
 router.get("/", publicBrowseRateLimiter, cacheMiddleware(5 * 60 * 1000), async (req, res) => {
@@ -204,6 +254,10 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       sizes,
       showHardprintVideo,
       hardprintVideoUrl,
+      categoryIds,
+      isCustomizable,
+      customizationLabel,
+      customizationSettings,
     } = req.body;
 
     const hardprintFields = hardprintFieldsFromRequest({
@@ -212,6 +266,12 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       existingShow: false,
       existingUrl: null,
     });
+
+    const normalizedCustomizationSettings = normalizeCustomizationSettings(customizationSettings);
+    const customizableFlag =
+      isCustomizable === "true" ||
+      isCustomizable === true ||
+      Boolean(normalizedCustomizationSettings?.enabled);
 
     if (!name || !name.trim()) {
       return res.status(400).json({ error: "Product name is required" });
@@ -310,6 +370,18 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
         animeSeries: animeSeries ? animeSeries.trim() : "All Series",
         showHardprintVideo: hardprintFields.showHardprintVideo,
         hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
+        isCustomizable: customizableFlag,
+        customizationLabel:
+          customizationLabel != null && String(customizationLabel).trim() !== ""
+            ? String(customizationLabel).trim().slice(0, 191)
+            : customizableFlag
+            ? "Upload Your Photo"
+            : null,
+        customizationSettings: normalizedCustomizationSettings
+          ? JSON.stringify(normalizedCustomizationSettings)
+          : customizableFlag
+          ? JSON.stringify({ enabled: true })
+          : null,
         categories: {
           create: [{ categoryId: animeCat.id }],
         },
@@ -368,6 +440,8 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       });
     }
 
+    await syncFrameShopCategories(newProduct.id, categoryIds, animeCat.id);
+
     const created = await prisma.product.findUnique({
       where: { id: newProduct.id },
       include: {
@@ -421,6 +495,10 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       sizes,
       showHardprintVideo,
       hardprintVideoUrl,
+      categoryIds,
+      isCustomizable,
+      customizationLabel,
+      customizationSettings,
     } = req.body;
 
     const hardprintFields = hardprintFieldsFromRequest({
@@ -429,6 +507,15 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       existingShow: existingProduct.showHardprintVideo,
       existingUrl: existingProduct.hardprintVideoUrl,
     });
+
+    const normalizedCustomizationSettings = normalizeCustomizationSettings(customizationSettings);
+
+    let animeCatId = null;
+    const animeCat = await prisma.category.findFirst({
+      where: { slug: ANIME_FRAMES_CATEGORY_SLUG },
+      select: { id: true },
+    });
+    animeCatId = animeCat?.id ?? null;
 
     // 1. Process Product Images
     const imageFiles = req.files?.images || [];
@@ -487,6 +574,26 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       updateData.showHardprintVideo = hardprintFields.showHardprintVideo;
       updateData.hardprintVideoUrl = hardprintFields.hardprintVideoUrl;
     }
+    if (isCustomizable !== undefined || customizationSettings !== undefined) {
+      const customizableFlag =
+        isCustomizable === "false" || isCustomizable === false
+          ? false
+          : isCustomizable === "true" ||
+            isCustomizable === true ||
+            Boolean(normalizedCustomizationSettings?.enabled);
+      updateData.isCustomizable = customizableFlag;
+      if (customizationLabel !== undefined) {
+        updateData.customizationLabel =
+          customizationLabel != null && String(customizationLabel).trim() !== ""
+            ? String(customizationLabel).trim().slice(0, 191)
+            : null;
+      }
+      if (customizationSettings !== undefined) {
+        updateData.customizationSettings = normalizedCustomizationSettings
+          ? JSON.stringify(normalizedCustomizationSettings)
+          : null;
+      }
+    }
 
     await prisma.product.update({
       where: { id },
@@ -542,6 +649,10 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
           },
         });
       }
+    }
+
+    if (categoryIds !== undefined) {
+      await syncFrameShopCategories(id, categoryIds, animeCatId);
     }
 
     const updated = await prisma.product.findUnique({

@@ -143,11 +143,19 @@ export default function Cart() {
                       <div className="mt-2 space-y-1 text-xs" style={{ color: "var(--foreground)" }}>
                         {item.customName && <p>Custom name: <span className="font-medium">{item.customName}</span></p>}
                         {item.selectedDesignName ? (
-                          <p>Design: <span className="font-semibold">{item.selectedDesignName}</span></p>
-                        ) : item.customMessage?.startsWith("Design:") ? (
-                          <p><span className="font-semibold">{item.customMessage}</span></p>
-                        ) : item.customMessage ? (
-                          <p>Custom text: <span className="font-medium">{item.customMessage}</span></p>
+                          <p>
+                            Design: <span className="font-semibold">{item.selectedDesignName}</span>
+                          </p>
+                        ) : null}
+                        {item.customName ? (
+                          <p>
+                            Text: <span className="font-medium">{item.customName}</span>
+                          </p>
+                        ) : null}
+                        {item.customizationWhatsapp ? (
+                          <p>
+                            WhatsApp (approval): <span className="font-medium">{item.customizationWhatsapp}</span>
+                          </p>
                         ) : null}
                         {(item.customImagePreviewUrl || item.customImageUrl) && (
                           <img

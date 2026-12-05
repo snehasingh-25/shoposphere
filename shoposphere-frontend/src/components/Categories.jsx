@@ -46,7 +46,6 @@ export default function Categories({
           {categories.slice(0, 3).map((category, idx) => {
             const collectionNumber = String(idx + 1).padStart(2, "00");
             const isActive = hasSelection && Number(selectedCategoryId) === Number(category.id);
-            const isAnime = category.isAnimeCategory;
             return (
               <Link
                 key={category.id}
@@ -68,16 +67,6 @@ export default function Categories({
                 )}
 
                 <div className="absolute inset-0 bg-linear-to-t from-black/60 via-black/18 to-black/5" />
-
-                {/* Anime category badge */}
-                {isAnime && (
-                  <div className="absolute top-5 left-5 flex items-center gap-1 bg-violet-600/90 backdrop-blur-sm text-white text-[10px] font-bold px-2 py-1 rounded-full">
-                    <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 3l14 9-14 9V3z" />
-                    </svg>
-                    Frames
-                  </div>
-                )}
 
                 <div className="absolute top-5 right-5 h-9 w-9 rounded-full bg-white/14 backdrop-blur-sm border border-white/30 text-white flex items-center justify-center">
                   <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -102,7 +91,6 @@ export default function Categories({
           <div className="grid grid-cols-2 gap-1 md:hidden">
             {categories.slice(3).map((category) => {
               const isActive = hasSelection && Number(selectedCategoryId) === Number(category.id);
-              const isAnime = category.isAnimeCategory;
               return (
                 <Link
                   key={category.id}
@@ -122,12 +110,6 @@ export default function Categories({
 
                   <div className="absolute inset-0 bg-linear-to-t from-black/55 via-black/10 to-black/0" />
 
-                  {isAnime && (
-                    <div className="absolute top-3 left-3 flex items-center gap-1 bg-violet-600/90 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
-                      Frames
-                    </div>
-                  )}
-
                   <div className="absolute inset-x-3 bottom-3 text-white">
                     <p className="font-extrabold tracking-tight leading-none uppercase text-lg sm:text-xl">
                       {categoryDisplayName(category)}
@@ -143,7 +125,6 @@ export default function Categories({
           {categories.map((category, idx) => {
             const collectionNumber = String(idx + 1).padStart(2, "0");
             const isActive = hasSelection && Number(selectedCategoryId) === Number(category.id);
-            const isAnime = category.isAnimeCategory;
             return (
               <Link
                 key={category.id}
@@ -162,12 +143,6 @@ export default function Categories({
                 )}
 
                 <div className="absolute inset-0 bg-linear-to-t from-black/55 via-black/10 to-black/0" />
-
-                {isAnime && (
-                  <div className="absolute top-3 left-3 flex items-center gap-1 bg-violet-600/90 backdrop-blur-sm text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
-                    Frames
-                  </div>
-                )}
 
                 <div className="absolute inset-x-3 bottom-3 text-white">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-white/85 mb-1">

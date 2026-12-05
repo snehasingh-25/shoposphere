@@ -29,6 +29,7 @@ export default function AdminProductListRow({
   onEdit,
   onDuplicate,
   onDelete,
+  onToggleFrameActive,
   isDragging = false,
   showKeywordTags = false,
   showActions = true,
@@ -57,8 +58,20 @@ export default function AdminProductListRow({
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="font-semibold" style={{ color: "oklch(20% .02 340)" }}>
-            {product.name}
+          <div className="flex flex-wrap items-center gap-2 font-semibold" style={{ color: "oklch(20% .02 340)" }}>
+            <span>{product.name}</span>
+            <span
+              className="px-2 py-0.5 text-[10px] uppercase tracking-wide rounded-full font-bold"
+              style={{
+                backgroundColor: product.isAnimeFrame ? "oklch(92% .04 280)" : "oklch(92% .04 340)",
+                color: product.isAnimeFrame ? "oklch(40% .08 280)" : "oklch(35% .02 340)",
+              }}
+            >
+              {product.isAnimeFrame ? "Frame" : "Shop"}
+            </span>
+            {product.isAnimeFrame && product.isActive === false ? (
+              <span className="px-2 py-0.5 text-[10px] rounded-full font-bold bg-gray-200 text-gray-700">Hidden</span>
+            ) : null}
           </div>
           <div className="text-xs line-clamp-2 sm:line-clamp-1" style={{ color: "oklch(50% .02 340)" }}>
             {product.description}
@@ -136,6 +149,19 @@ export default function AdminProductListRow({
 
       {showActions ? (
       <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+        {onToggleFrameActive ? (
+          <button
+            type="button"
+            onClick={onToggleFrameActive}
+            className="px-3 py-1.5 rounded-lg text-sm font-semibold transition border"
+            style={{
+              borderColor: product.isActive === false ? "oklch(70% .12 145)" : "oklch(70% .06 340)",
+              color: product.isActive === false ? "oklch(35% .1 145)" : "oklch(40% .02 340)",
+            }}
+          >
+            {product.isActive === false ? "Activate" : "Hide"}
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => onEdit(product)}

@@ -7,6 +7,14 @@ import { useToast } from "../../context/ToastContext";
 import { PRODUCT_HIGHLIGHT_FIELDS } from "../../utils/productDetailHelpers";
 import { DEFAULT_CUSTOMIZATION_SETTINGS, createDefaultCustomizationSettings, normalizeCustomizationSettings } from "../../utils/customization";
 import { DEFAULT_HARDPRINT_VIDEO_URL, HARDPRINT_VIDEO_OPTIONS } from "../../constants/hardprintVideo";
+import AdminFrameProductFields from "./AdminFrameProductFields";
+import {
+  buildAnimeFrameFormData,
+  DEFAULT_FRAME_RETURN_EXCHANGE,
+  DEFAULT_FRAME_SIZES,
+  frameSizesFromProduct,
+  parseProductImageList,
+} from "../../utils/adminFrameProduct";
 
 // Treat as "edit" only when product has a valid id (duplicate passes product with id null/undefined)
 const isEditProduct = (p) => p && (p.id != null && p.id !== "");
@@ -114,7 +122,7 @@ function toggleAllowedImageType(setFormData, type, checked) {
   });
 }
 
-export default function ProductForm({ product, categories, onSave, onCancel }) {
+export default function ProductForm({ product, categories, animeCategories = [], onSave, onCancel }) {
   const toast = useToast();
   const isEdit = isEditProduct(product);
   const [formData, setFormData] = useState({
@@ -148,6 +156,17 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
   const [removeBeforeImage, setRemoveBeforeImage] = useState(false);
   const [removeAfterImage, setRemoveAfterImage] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState([]);
+  const [animeSeries, setAnimeSeries] = useState("");
+  const [frameIsActive, setFrameIsActive] = useState(true);
+  const [frameReturnExchangeInfo, setFrameReturnExchangeInfo] = useState(DEFAULT_FRAME_RETURN_EXCHANGE);
+  const [frameSizes, setFrameSizes] = useState(() => DEFAULT_FRAME_SIZES.map((s) => ({ ...s })));
+  const [frameExistingImages, setFrameExistingImages] = useState([]);
+  const [frameNewImageFiles, setFrameNewImageFiles] = useState([]);
+  const [frameImageError, setFrameImageError] = useState("");
+  const [showAddAnimeCatInput, setShowAddAnimeCatInput] = useState(false);
+  const [newAnimeCatName, setNewAnimeCatName] = useState("");
+  const [creatingAnimeCat, setCreatingAnimeCat] = useState(false);
+  const [localAnimeCategories, setLocalAnimeCategories] = useState(animeCategories);
   const [loading, setLoading] = useState(false);
   const [generatingDescription, setGeneratingDescription] = useState(false);
   const [descriptionLanguage, setDescriptionLanguage] = useState("English");
@@ -155,6 +174,46 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
   const variantImageInputRefs = useRef({});
   const isSubmittingRef = useRef(false);
   const initialSnapshotRef = useRef("");
+
+  useEffect(() => {
+    setLocalAnimeCategories(Array.isArray(animeCategories) ? animeCategories : []);
+  }, [animeCategories]);
+
+  const browsableCategories = useMemo(() => {
+    const list = Array.isArray(categories) ? [...categories] : [];
+    return list
+      .filter((c) => c?.id != null && c.slug !== "anime-frames" && c.slug !== "frames")
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  }, [categories]);
+
+  const selectedCategoryObjects = useMemo(
+    () => browsableCategories.filter((c) => selectedCategories.includes(c.id)),
+    [browsableCategories, selectedCategories]
+  );
+
+  const selectedFrameMainAnimeIds = useMemo(
+    () =>
+      selectedCategoryObjects
+        .filter((c) => c.isAnimeCategory && c.animeCategoryId)
+        .map((c) => c.animeCategoryId),
+    [selectedCategoryObjects]
+  );
+
+  const frameSubCategoryOptions = useMemo(() => {
+    const subs = localAnimeCategories.filter((c) => c.parentId != null);
+    const scoped =
+      selectedFrameMainAnimeIds.length > 0
+        ? subs.filter((c) => selectedFrameMainAnimeIds.includes(c.parentId))
+        : subs;
+    const names = scoped.map((c) => c.name?.trim()).filter(Boolean);
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }, [localAnimeCategories, selectedFrameMainAnimeIds]);
+
+  const isFrameFlow = useMemo(() => {
+    if (isEdit) return Boolean(product?.isAnimeFrame);
+    const hasFrameBrowseCategory = selectedCategoryObjects.some((c) => c.isAnimeCategory);
+    return hasFrameBrowseCategory || Boolean(animeSeries?.trim());
+  }, [isEdit, product?.isAnimeFrame, selectedCategoryObjects, animeSeries]);
 
   const snapshot = useMemo(() => {
     return JSON.stringify({
@@ -258,6 +317,23 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
       } else {
         setSelectedCategories([]);
       }
+
+      if (product.isAnimeFrame) {
+        setAnimeSeries(product.animeSeries || "");
+        setFrameIsActive(product.isActive !== false);
+        setFrameReturnExchangeInfo(product.returnExchangeInfo || DEFAULT_FRAME_RETURN_EXCHANGE);
+        setFrameSizes(frameSizesFromProduct(product));
+        setFrameExistingImages(parseProductImageList(product));
+        setFrameNewImageFiles([]);
+        setProductVariants([]);
+      } else {
+        setAnimeSeries("");
+        setFrameIsActive(true);
+        setFrameReturnExchangeInfo(DEFAULT_FRAME_RETURN_EXCHANGE);
+        setFrameSizes(DEFAULT_FRAME_SIZES.map((s) => ({ ...s })));
+        setFrameExistingImages([]);
+        setFrameNewImageFiles([]);
+      }
     } else {
       // Reset form
       setFormData({
@@ -286,6 +362,12 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
       setRemoveBeforeImage(false);
       setRemoveAfterImage(false);
       setSelectedCategories([]);
+      setAnimeSeries("");
+      setFrameIsActive(true);
+      setFrameReturnExchangeInfo(DEFAULT_FRAME_RETURN_EXCHANGE);
+      setFrameSizes(DEFAULT_FRAME_SIZES.map((s) => ({ ...s })));
+      setFrameExistingImages([]);
+      setFrameNewImageFiles([]);
     }
 
     // snapshot after state settles
@@ -368,13 +450,128 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
 
   
 
+  const handleCreateAnimeCategory = async () => {
+    if (!newAnimeCatName.trim()) {
+      toast.error("Please enter a sub category name");
+      return;
+    }
+    if (selectedFrameMainAnimeIds.length === 0) {
+      toast.error("Select a frame category above first, then add a sub category");
+      return;
+    }
+    if (selectedFrameMainAnimeIds.length > 1) {
+      toast.error("Select only one frame category when quick-adding a sub category");
+      return;
+    }
+    setCreatingAnimeCat(true);
+    try {
+      const fd = new FormData();
+      fd.append("name", newAnimeCatName.trim());
+      fd.append("parentId", String(selectedFrameMainAnimeIds[0]));
+      const res = await fetch(`${API}/anime-categories`, {
+        method: "POST",
+        body: fd,
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to create sub category");
+      }
+      const created = await res.json();
+      setLocalAnimeCategories((prev) => [...prev, created]);
+      setAnimeSeries(created.name);
+      setNewAnimeCatName("");
+      setShowAddAnimeCatInput(false);
+      toast.success(`Sub category "${created.name}" created`);
+    } catch (e) {
+      toast.error(e.message || "Failed to create sub category");
+    } finally {
+      setCreatingAnimeCat(false);
+    }
+  };
+
+  const handleSubmitFrame = async () => {
+    setFrameImageError("");
+    if (!formData.name?.trim()) {
+      toast.error("Product name is required");
+      return;
+    }
+    if (!(parseFloat(formData.price) > 0)) {
+      toast.error("Please enter a valid base price");
+      return;
+    }
+    if (!selectedCategoryObjects.some((c) => c.isAnimeCategory)) {
+      toast.error("Select at least one frame category (e.g. Glow in Dark) in Categories");
+      return;
+    }
+    if (!animeSeries.trim()) {
+      toast.error("Please select a sub category for this frame product");
+      return;
+    }
+    if (frameExistingImages.length === 0 && frameNewImageFiles.length === 0) {
+      setFrameImageError("At least one gallery image is required");
+      toast.error("Please upload at least one frame image");
+      return;
+    }
+
+    setLoading(true);
+    isSubmittingRef.current = true;
+    try {
+      const body = buildAnimeFrameFormData({
+        formData,
+        animeSeries,
+        frameIsActive,
+        frameReturnExchangeInfo,
+        frameSizes,
+        existingImages: frameExistingImages,
+        newImageFiles: frameNewImageFiles,
+        beforeFile,
+        afterFile,
+        beforePreviewUrl,
+        afterPreviewUrl,
+        removeBeforeImage,
+        removeAfterImage,
+        selectedCategories,
+      });
+
+      const isFrameEdit = isEdit && product?.isAnimeFrame;
+      const url = isFrameEdit ? `${API}/anime-frames/${product.id}` : `${API}/anime-frames`;
+      const method = isFrameEdit ? "PUT" : "POST";
+      const res = await fetch(url, { method, credentials: "include", body });
+      const data = await res.json();
+
+      if (res.ok) {
+        toast.success(isFrameEdit ? "Frame updated" : "Frame created");
+        onSave();
+        initialSnapshotRef.current = "";
+      } else {
+        toast.error(data.error || data.message || "Failed to save frame");
+      }
+    } catch (error) {
+      toast.error(error.message || "Failed to save frame");
+    } finally {
+      setLoading(false);
+      isSubmittingRef.current = false;
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isSubmittingRef.current) return;
-    
-    // Validation: At least one category is required
+
     if (selectedCategories.length === 0) {
       toast.error("Please select at least one category");
+      return;
+    }
+
+    if (isFrameFlow) {
+      await handleSubmitFrame();
+      return;
+    }
+
+    const shopCategoryIds = selectedCategories.filter((id) => Number(id) > 0 && Number(id) < 100000);
+    if (shopCategoryIds.length === 0) {
+      toast.error("Please select at least one shop category (e.g. Unisex Tees)");
       return;
     }
     
@@ -448,7 +645,10 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
       formDataToSend.append("keywords", JSON.stringify(keywordsArray));
       
       // Categories - send as array
-      formDataToSend.append("categoryIds", JSON.stringify(selectedCategories));
+      formDataToSend.append(
+        "categoryIds",
+        JSON.stringify(selectedCategories.filter((id) => Number(id) > 0 && Number(id) < 100000))
+      );
       
       formDataToSend.append(
         "colors",
@@ -971,18 +1171,26 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
           />
         </div>
 
-        <div>
-          <label className="block text-sm font-semibold mb-2" style={{ color: "var(--foreground)" }}>Categories *</label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 p-3 rounded-xl border-2" style={{ borderColor: "var(--border)", backgroundColor: "var(--muted)" }}>
-            {[...categories]
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((cat) => {
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-semibold mb-2" style={{ color: "var(--foreground)" }}>
+              Categories *
+            </label>
+            <p className="text-xs mb-2" style={{ color: "var(--muted)" }}>
+              All storefront categories in one place (e.g. Glow in Dark, Magic Jewellery, Unisex Tees). Pick frame
+              categories for wall art; pick shop categories for apparel and other items.
+            </p>
+            <div
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 p-3 rounded-xl border-2"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--muted)" }}
+            >
+              {browsableCategories.map((cat) => {
                 const isSelected = selectedCategories.includes(cat.id);
                 return (
                   <label
                     key={cat.id}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition ${
-                      isSelected ? "border-pink-500" : "border-gray-200 bg-white hover:border-pink-300"
+                    className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border cursor-pointer transition ${
+                      isSelected ? "border-pink-500 shadow-sm" : "border-gray-200 bg-white hover:border-pink-300"
                     }`}
                     style={isSelected ? { backgroundColor: "var(--primary)" } : undefined}
                   >
@@ -998,16 +1206,100 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
                       }}
                       className="w-4 h-4 text-pink-600 rounded focus:ring-pink-500 shrink-0"
                     />
-                    <span className={`text-sm font-medium truncate ${isSelected ? "text-white" : "text-gray-700"}`}>{cat.name}</span>
+                    <span className={`text-sm font-medium leading-tight ${isSelected ? "text-white" : "text-gray-800"}`}>
+                      {cat.name}
+                    </span>
                   </label>
                 );
               })}
+            </div>
+            {browsableCategories.length === 0 ? (
+              <p className="text-xs mt-2" style={{ color: "var(--muted)" }}>
+                No categories loaded. Check Categories in admin or refresh the page.
+              </p>
+            ) : null}
+            {selectedCategories.length === 0 ? (
+              <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                Select at least one category.
+              </p>
+            ) : null}
           </div>
-          {selectedCategories.length === 0 && (
-            <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>Select at least one category.</p>
-          )}
+
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div>
+                <label className="block text-sm font-semibold" style={{ color: "var(--foreground)" }}>
+                  Sub category {isFrameFlow ? "*" : "(for frame products)"}
+                </label>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  Frame sub categories (Admin → Anime Categories). Required when you add a frame product.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddAnimeCatInput((v) => !v)}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  {showAddAnimeCatInput ? "Close" : "+ Quick add sub category"}
+                </button>
+                <a
+                  href="/admin/anime-categories"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-gray-500 hover:underline"
+                >
+                  Manage ↗
+                </a>
+              </div>
+            </div>
+            {showAddAnimeCatInput ? (
+              <div className="mb-2 flex gap-2">
+                <input
+                  type="text"
+                  value={newAnimeCatName}
+                  onChange={(e) => setNewAnimeCatName(e.target.value)}
+                  placeholder="New sub category name…"
+                  className="flex-1 px-3 py-2 border rounded-lg text-sm"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleCreateAnimeCategory();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={creatingAnimeCat || !newAnimeCatName.trim()}
+                  onClick={handleCreateAnimeCategory}
+                  className="px-3 py-2 rounded-lg bg-black text-white text-xs font-bold disabled:opacity-50"
+                >
+                  Save
+                </button>
+              </div>
+            ) : null}
+            <select
+              value={animeSeries}
+              onChange={(e) => setAnimeSeries(e.target.value)}
+              className="w-full px-4 py-2.5 border-2 rounded-lg focus:outline-none transition"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--input)", color: "var(--foreground)" }}
+            >
+              <option value="">— Select sub category —</option>
+              {frameSubCategoryOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            {isFrameFlow && !animeSeries && (
+              <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                Choose a sub category for this frame listing.
+              </p>
+            )}
+          </div>
         </div>
 
+        {!isFrameFlow ? (
         <div className="rounded-xl border-2 border-neutral-200 bg-neutral-100 p-4 md:p-5 space-y-4">
           <div>
             <h3 className="text-sm font-bold text-neutral-900">Top highlights (optional)</h3>
@@ -1032,10 +1324,13 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
             ))}
           </div>
         </div>
+        ) : null}
 
         <div className="rounded-xl border-2 border-neutral-200 bg-neutral-100 p-4 md:p-5 space-y-4">
           <div>
-            <h3 className="text-sm font-bold text-neutral-900">About this item *</h3>
+            <h3 className="text-sm font-bold text-neutral-900">
+              About this item {!isFrameFlow ? "*" : "(optional)"}
+            </h3>
             <p className="text-xs mt-1 text-neutral-600">
               Long-form copy for the product page. Use a blank line between paragraphs.
             </p>
@@ -1085,7 +1380,7 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
             className="w-full px-4 py-2.5 border border-neutral-200 rounded-lg text-neutral-900 bg-white focus:outline-none focus:ring-2 focus:ring-neutral-400/40 focus:border-neutral-300 transition min-h-28"
             rows="5"
-            required
+            required={!isFrameFlow}
             placeholder="Describe the product for shoppers…"
           />
         </div>
@@ -1134,24 +1429,28 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Options</label>
             <div className="space-y-2">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={formData.isNew}
-                  onChange={(e) => setFormData({ ...formData, isNew: e.target.checked })}
-                  className="w-4 h-4 text-pink-600 rounded focus:ring-pink-500"
-                />
-                <span className="text-sm text-gray-700">New Arrival</span>
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={formData.isTrending}
-                  onChange={(e) => setFormData({ ...formData, isTrending: e.target.checked })}
-                  className="w-4 h-4 text-pink-600 rounded focus:ring-pink-500"
-                />
-                <span className="text-sm text-gray-700">Trending</span>
-              </label>
+              {!isFrameFlow ? (
+                <>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={formData.isNew}
+                      onChange={(e) => setFormData({ ...formData, isNew: e.target.checked })}
+                      className="w-4 h-4 text-pink-600 rounded focus:ring-pink-500"
+                    />
+                    <span className="text-sm text-gray-700">New Arrival</span>
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={formData.isTrending}
+                      onChange={(e) => setFormData({ ...formData, isTrending: e.target.checked })}
+                      className="w-4 h-4 text-pink-600 rounded focus:ring-pink-500"
+                    />
+                    <span className="text-sm text-gray-700">Trending</span>
+                  </label>
+                </>
+              ) : null}
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -1216,12 +1515,33 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
           }}
         />
 
+        {isFrameFlow ? (
+          <AdminFrameProductFields
+            frameSizes={frameSizes}
+            setFrameSizes={setFrameSizes}
+            frameExistingImages={frameExistingImages}
+            setFrameExistingImages={setFrameExistingImages}
+            frameNewImageFiles={frameNewImageFiles}
+            setFrameNewImageFiles={setFrameNewImageFiles}
+            frameIsActive={frameIsActive}
+            setFrameIsActive={setFrameIsActive}
+            returnExchangeInfo={frameReturnExchangeInfo}
+            onReturnExchangeChange={setFrameReturnExchangeInfo}
+            beforePreviewUrl={beforePreviewUrl}
+            afterPreviewUrl={afterPreviewUrl}
+            productName={formData.name}
+            imageError={frameImageError}
+          />
+        ) : null}
+
         <div className="rounded-xl border-2 border-neutral-200 bg-neutral-100 p-4 md:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-neutral-900">Customization Settings</h3>
               <p className="text-xs mt-1 text-neutral-600">
-                Control the customization inputs shown to shoppers on the product page.
+                {isFrameFlow
+                  ? "When enabled, shoppers see Customize now and can upload photos, pick design/size, and add to cart."
+                  : "Control the customization inputs shown to shoppers on the product page."}
               </p>
             </div>
             <label className="flex items-center gap-2 rounded-full border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold text-neutral-800">
@@ -1365,6 +1685,8 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
           </div>
         </div>
 
+        {!isFrameFlow ? (
+        <>
         <div className="border rounded-xl p-4 space-y-4" style={{ borderColor: "var(--border)", backgroundColor: "var(--muted)" }}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
             <div>
@@ -1633,6 +1955,8 @@ export default function ProductForm({ product, categories, onSave, onCancel }) {
           instagramEmbeds={instagramEmbeds}
           onChange={setInstagramEmbeds}
         />
+        </>
+        ) : null}
 
         <div className="sticky bottom-0 pt-4 pb-2 border-t" style={{ backgroundColor: "var(--background)", borderColor: "var(--border)" }}>
           <div className="flex gap-4">
