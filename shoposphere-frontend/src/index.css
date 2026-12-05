@@ -7,6 +7,9 @@
    ============================================================================= */
 
 :root {
+  /* Reserve space for fixed announcement bar until measured (reduces CLS) */
+  --announcement-bar-h: 40px;
+
   /* Achroma reference (optional use in new code) */
   --achroma-surface: #f9f9fb;
   --achroma-surface-low: #f3f3f5;
@@ -211,6 +214,20 @@ a, button, input, textarea, select {
 
 .fade-in {
   animation: fadeIn 0.5s ease-out;
+}
+
+/* Homepage: opacity-only entrance (no vertical shift → lower CLS) */
+@keyframes fadeInOpacity {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.home-landing.fade-in {
+  animation: fadeInOpacity 0.45s ease-out;
 }
 
 @keyframes customizationShake {
@@ -1005,6 +1022,7 @@ a, button, input, textarea, select {
     transparent 60%
   );
   animation: announcement-shine 8s ease-in-out infinite;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -9,10 +9,15 @@ import { useWishlist } from "../context/WishlistContext";
 import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
 import { shuffleArray } from "../utils/shuffle";
-import { getPrimaryImage, getImageSrc, parseImagesMeta } from "../utils/imageUrl";
+import {
+  getPrimaryImage,
+  getImageSrc,
+  getImageSrcSet,
+  parseImagesMeta,
+} from "../utils/imageUrl";
 import { categoryDisplayName, isHiddenShopCategory } from "../utils/categoryDisplayName";
 
-function landingProductImageUrl(p) {
+function landingPrimaryImage(p) {
   let images = [];
   if (Array.isArray(p?.images)) images = p.images;
   else if (p?.images) {
@@ -23,8 +28,7 @@ function landingProductImageUrl(p) {
     }
   }
   const meta = parseImagesMeta(p?.imagesMeta);
-  const primary = getPrimaryImage(meta, images);
-  return primary ? getImageSrc(primary, "medium") : null;
+  return getPrimaryImage(meta, images);
 }
 
 function landingDisplayPrice(p) {
@@ -243,9 +247,19 @@ export default function Home() {
     <div className="fade-in home-landing md:min-h-screen pb-0 md:pb-12">
       <>
         <main>
-          {categories.length > 0 ? (
-            <section className="px-6 sm:px-7 mb-3 overflow-x-auto hide-scrollbar-home" aria-label="Browse by category">
+          {loading.categories || categories.length > 0 ? (
+            <section className="px-6 sm:px-7 mb-3 overflow-x-auto hide-scrollbar-home min-h-[42px]" aria-label="Browse by category">
               <div className="flex gap-2 whitespace-nowrap pb-1">
+                {loading.categories ? (
+                  Array.from({ length: 4 }).map((_, i) => (
+                    <span
+                      key={`cat-pill-skel-${i}`}
+                      className="h-9 w-20 shrink-0 rounded-full bg-[#e4e8f3] animate-pulse"
+                      aria-hidden
+                    />
+                  ))
+                ) : (
+                <>
                 <button
                   type="button"
                   onClick={() => {
@@ -303,6 +317,8 @@ export default function Home() {
                       </button>
                     );
                   })}
+                </>
+                )}
               </div>
             </section>
           ) : null}
@@ -334,11 +350,11 @@ export default function Home() {
                 ? Array.from({ length: 5 }).map((_, i) => (
                     <div
                       key={`home-skel-${i}`}
-                      className="min-w-[280px] max-w-[280px] bg-white rounded-t-[45px] rounded-b-none p-4 shadow-[0_10px_40px_rgba(44,51,61,0.06)] border border-[#dce3f0]/60 animate-pulse"
+                      className="min-w-[200px] max-w-[200px] bg-white rounded-t-[45px] rounded-b-none p-2 shadow-[0_10px_40px_rgba(44,51,61,0.06)] border border-[#dce3f0]/40 animate-pulse"
                     >
-                      <div className="aspect-[3/4] rounded-lg bg-[#f2f3fa] mb-6" />
-                      <div className="h-4 bg-[#e4e8f3] rounded w-2/3 mb-2" />
-                      <div className="h-3 bg-[#e4e8f3] rounded w-1/4" />
+                      <div className="aspect-[3/4] rounded-t-[45px] bg-[#f2f3fa] mb-6" />
+                      <div className="h-3 bg-[#e4e8f3] rounded w-2/3 mb-2" />
+                      <div className="h-3 bg-[#e4e8f3] rounded w-1/3" />
                     </div>
                   ))
                 : isCategorySwitching
@@ -369,8 +385,11 @@ export default function Home() {
                       </div>
                     )
                   : galleryProducts.map((p, idx) => {
-                    const img = landingProductImageUrl(p);
+                    const primary = landingPrimaryImage(p);
+                    const img = primary ? getImageSrc(primary, idx < 2 ? "thumb" : "medium") : null;
+                    const imgSrcSet = primary ? getImageSrcSet(primary) : undefined;
                     const price = landingDisplayPrice(p);
+                    const productTitle = typeof p.name === "string" ? p.name : "Product";
                     const wishlisted = isInWishlist(p.id);
                     const toggling = togglingId === p.id;
                     return (
@@ -386,14 +405,19 @@ export default function Home() {
                             {img ? (
                               <img
                                 src={img}
-                                alt=""
+                                srcSet={imgSrcSet}
+                                sizes={imgSrcSet ? "200px" : undefined}
+                                alt={productTitle}
+                                width={400}
+                                height={533}
                                 className="w-full h-full object-cover rounded-t-[45px]"
-                                loading="lazy"
-                                decoding="async"
+                                loading={idx < 2 ? "eager" : "lazy"}
+                                fetchPriority={idx === 0 ? "high" : undefined}
+                                decoding={idx === 0 ? "sync" : "async"}
                               />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center">
-                                <img src="/descko-logo.png" alt="" className="h-10 w-auto object-contain opacity-40" />
+                                <img src="/descko-logo.png" alt="Descko" className="h-10 w-auto object-contain opacity-40" />
                               </div>
                             )}
                           </div>

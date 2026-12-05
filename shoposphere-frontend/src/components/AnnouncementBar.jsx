@@ -106,11 +106,17 @@ export default function AnnouncementBar() {
   }, []);
 
   useEffect(() => {
-    const el = barRef.current;
     const root = document.documentElement;
+    if (!loaded) return undefined;
 
+    if (announcements.length === 0) {
+      root.style.setProperty("--announcement-bar-h", "0px");
+      return undefined;
+    }
+
+    const el = barRef.current;
     const syncHeight = () => {
-      const h = el && announcements.length > 0 ? el.offsetHeight : 0;
+      const h = el?.offsetHeight ?? 40;
       root.style.setProperty("--announcement-bar-h", `${h}px`);
     };
 
@@ -119,7 +125,6 @@ export default function AnnouncementBar() {
     if (el && ro) ro.observe(el);
 
     return () => {
-      root.style.setProperty("--announcement-bar-h", "0px");
       ro?.disconnect();
     };
   }, [announcements.length, loaded]);
@@ -147,7 +152,16 @@ export default function AnnouncementBar() {
     return formatCountdown(current.countdownEndsAt);
   }, [current, countdownTick]);
 
-  if (!loaded || announcements.length === 0) return null;
+  if (!loaded) {
+    return (
+      <div
+        className="announcement-bar-spacer shrink-0 min-h-[36px] sm:min-h-[40px]"
+        aria-hidden
+      />
+    );
+  }
+
+  if (announcements.length === 0) return null;
 
   return (
     <>
@@ -169,10 +183,10 @@ export default function AnnouncementBar() {
             return (
               <div
                 key={item.id}
-                className={`announcement-slide transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                className={`announcement-slide transition-opacity duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   active
-                    ? "relative opacity-100 translate-y-0"
-                    : "absolute inset-x-0 top-0 opacity-0 -translate-y-1 pointer-events-none"
+                    ? "relative opacity-100"
+                    : "absolute inset-x-0 top-0 opacity-0 pointer-events-none"
                 }`}
                 aria-hidden={!active}
               >

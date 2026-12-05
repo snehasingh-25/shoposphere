@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useCart } from "../context/CartContext";
 import { useUserAuth } from "../context/UserAuthContext";
 import { useWishlist } from "../context/WishlistContext";
@@ -21,6 +21,7 @@ export default function Navbar() {
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [allProducts, setAllProducts] = useState([]);
+  const productsFetchStartedRef = useRef(false);
   const [searchSuggestions, setSearchSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const typedElementRef = useRef(null);
@@ -56,17 +57,30 @@ export default function Navbar() {
     return () => window.removeEventListener("resize", update);
   }, []);
 
-  // Fetch all products for fuzzy search
-  useEffect(() => {
+  const ensureSearchCatalogLoaded = useCallback(() => {
+    if (productsFetchStartedRef.current) return;
+    productsFetchStartedRef.current = true;
     fetch(`${API}/products`)
-      .then(res => res.json())
-      .then(data => {
-        setAllProducts(data);
+      .then((res) => res.json())
+      .then((data) => {
+        setAllProducts(Array.isArray(data) ? data : []);
       })
-      .catch(error => {
+      .catch((error) => {
         console.error("Error fetching products for search:", error);
+        productsFetchStartedRef.current = false;
       });
   }, []);
+
+  // Warm search index after first paint (keeps main thread freer during LCP)
+  useEffect(() => {
+    const run = () => ensureSearchCatalogLoaded();
+    if (typeof requestIdleCallback === "function") {
+      const id = requestIdleCallback(run, { timeout: 5000 });
+      return () => cancelIdleCallback(id);
+    }
+    const t = window.setTimeout(run, 3500);
+    return () => window.clearTimeout(t);
+  }, [ensureSearchCatalogLoaded]);
 
   // Fuzzy search suggestions
   useEffect(() => {
@@ -268,6 +282,7 @@ export default function Navbar() {
                     }
                   }}
                   onFocus={(e) => {
+                    ensureSearchCatalogLoaded();
                     e.target.style.borderColor = 'var(--border)';
                     e.target.style.backgroundColor = 'var(--background)';
                     e.target.style.color = 'var(--foreground)';
@@ -431,6 +446,7 @@ export default function Navbar() {
               onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "var(--secondary)"; }}
               aria-label="Open search"
               onClick={() => {
+                ensureSearchCatalogLoaded();
                 setIsMobileMenuOpen(false);
                 setIsMobileSearchOpen(true);
               }}
@@ -564,6 +580,7 @@ export default function Navbar() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onFocus={() => {
+                      ensureSearchCatalogLoaded();
                       if (searchSuggestions.length > 0) setShowSuggestions(true);
                     }}
                     onKeyDown={(e) => {

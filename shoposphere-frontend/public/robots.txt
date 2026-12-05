@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+
+# Block non-storefront app shells (optional crawlers may ignore)
+Disallow: /admin
+Disallow: /admin/
+Disallow: /checkout
+Disallow: /cart
+Disallow: /login
+Disallow: /signup
+
+Sitemap: https://descko.in/sitemap.xml

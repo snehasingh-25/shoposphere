@@ -77,7 +77,11 @@ export default function BannerSlider({ bannerType = "primary" }) {
           src={optimizeCloudinaryUrl(currentBanner.imageUrl, 1200)}
           alt={currentBanner.title}
           className="w-full h-full object-cover object-center transition-opacity duration-500"
-          decoding="async"
+          loading={currentIndex === 0 ? "eager" : "lazy"}
+          fetchPriority={currentIndex === 0 ? "high" : undefined}
+          decoding={currentIndex === 0 ? "sync" : "async"}
+          width={1920}
+          height={720}
           fetchPriority="high"
           style={{
             objectFit: 'cover',
