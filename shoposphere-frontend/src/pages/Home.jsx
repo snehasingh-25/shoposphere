@@ -16,6 +16,7 @@ import {
   parseImagesMeta,
 } from "../utils/imageUrl";
 import { categoryDisplayName, isHiddenShopCategory } from "../utils/categoryDisplayName";
+import { isCustomizeYourOwnFrameProduct } from "../utils/customFrameProduct";
 
 function landingPrimaryImage(p) {
   let images = [];
@@ -75,7 +76,9 @@ export default function Home() {
         }
         const cats = Array.isArray(data.categories) ? data.categories : [];
         setCategories(cats.filter((c) => !isHiddenShopCategory(c)));
-        const list = shuffleArray(Array.isArray(data.products) ? data.products : []);
+        const list = shuffleArray(Array.isArray(data.products) ? data.products : []).filter(
+          (p) => !isCustomizeYourOwnFrameProduct(p)
+        );
         setProducts(list);
         setReels(Array.isArray(data.reels) ? data.reels : []);
         setLoading((prev) => ({ ...prev, categories: false, products: false, reels: false }));

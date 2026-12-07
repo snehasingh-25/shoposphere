@@ -39,6 +39,11 @@ export function parseFrameCustomMessage(raw) {
   return result;
 }
 
+/** Wall-art frame sizes shown in customization (not Magic Jewellery). */
+export const FRAME_CUSTOMIZATION_SIZE_LABELS = ["A4", "A3"];
+export const FRAME_SIZE_A4_PRICE = 599;
+export const FRAME_SIZE_A3_PRICE = 899;
+
 export function deriveFrameSizeVariants(product) {
   const byLabel = new Map();
   const variants = Array.isArray(product?.variants) ? product.variants : [];
@@ -72,6 +77,35 @@ export function deriveFrameSizeVariants(product) {
   return [...byLabel.values()].sort(
     (a, b) => (order.indexOf(a.label) === -1 ? 99 : order.indexOf(a.label)) - (order.indexOf(b.label) === -1 ? 99 : order.indexOf(b.label))
   );
+}
+
+/** A4 + A3 only for standard frame categories; empty when sizes are hidden (e.g. Magic Jewellery). */
+export function deriveFrameCustomizationSizes(product, { hideFrameSizes = false } = {}) {
+  if (hideFrameSizes) return [];
+  const fromProduct = deriveFrameSizeVariants(product).filter((s) =>
+    FRAME_CUSTOMIZATION_SIZE_LABELS.includes(s.label)
+  );
+  if (fromProduct.length > 0) return fromProduct;
+  return [
+    { id: null, label: "A4", price: FRAME_SIZE_A4_PRICE, originalPrice: null, stock: 0 },
+    { id: null, label: "A3", price: FRAME_SIZE_A3_PRICE, originalPrice: null, stock: 0 },
+  ];
+}
+
+export function pickCustomizationCartVariant(product, selectedSize, hideFrameSizes) {
+  if (!hideFrameSizes && selectedSize?.id) return selectedSize;
+  const variants = Array.isArray(product?.variants) ? product.variants : [];
+  const preferred =
+    variants.find((v) => v?.id && v.isActive !== false) ||
+    variants.find((v) => v?.id) ||
+    variants[0];
+  if (!preferred?.id) return selectedSize || null;
+  return {
+    id: preferred.id,
+    label: String(preferred.sizeLabel || preferred.label || "Standard").trim(),
+    price: Number(preferred.price ?? 0),
+    originalPrice: preferred.originalPrice != null ? Number(preferred.originalPrice) : null,
+  };
 }
 
 export function formatDeliveryEta(daysFromNow = 5) {

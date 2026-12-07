@@ -4,14 +4,14 @@ export const DEFAULT_FRAME_RETURN_EXCHANGE =
   "7-Day Safe Delivery & Replacement Guarantee. If your frame arrives damaged or with any acrylic flaw, we provide instant free replacement.";
 
 export const DEFAULT_FRAME_SIZES = [
-  { label: "A4", price: 699, originalPrice: 1299, stock: 50 },
-  { label: "A3", price: 1099, originalPrice: 1699, stock: 50 },
+  { label: "A4", price: 599, originalPrice: 1299, stock: 50 },
+  { label: "A3", price: 899, originalPrice: 1699, stock: 50 },
   { label: "A2", price: 1599, originalPrice: 2199, stock: 50 },
 ];
 
 export function frameSizesFromProduct(product) {
   if (!product) return DEFAULT_FRAME_SIZES.map((s) => ({ ...s }));
-  const minP = product.minPrice ?? product.price ?? product.variants?.[0]?.price ?? 699;
+  const minP = product.minPrice ?? product.price ?? product.variants?.[0]?.price ?? 599;
   const origP = product.originalPrice ?? "";
   if (Array.isArray(product.sizes) && product.sizes.length > 0) {
     return product.sizes.map((s) => ({
@@ -39,7 +39,7 @@ export function frameSizesFromProduct(product) {
   }
   return [
     { label: "A4", price: minP, originalPrice: origP, stock: 50 },
-    { label: "A3", price: Number(minP) + 400, originalPrice: origP ? Number(origP) + 400 : null, stock: 50 },
+    { label: "A3", price: 899, originalPrice: origP ? Number(origP) + 300 : null, stock: 50 },
     { label: "A2", price: Number(minP) + 900, originalPrice: origP ? Number(origP) + 900 : null, stock: 50 },
   ];
 }

@@ -1,4 +1,9 @@
-/** Mobile + desktop static hero (single category). */
+import {
+  CATEGORY_BANNER_DESKTOP,
+  CATEGORY_BANNER_MOBILE,
+} from "../constants/categoryBannerDimensions";
+
+/** Mobile + desktop static hero — preserves uploaded 1024×448 / 1024×240 assets (no crop/stretch). */
 export default function CategoryResponsiveHeroBanner({
   mobileSrc,
   desktopSrc,
@@ -8,32 +13,34 @@ export default function CategoryResponsiveHeroBanner({
 }) {
   if (!mobileSrc || !desktopSrc) return null;
 
+  const { width: mW, height: mH } = CATEGORY_BANNER_MOBILE;
+  const { width: dW, height: dH } = CATEGORY_BANNER_DESKTOP;
+
   return (
     <section
-      className={`w-full ${darkBackground ? "bg-black" : "bg-[#1a1612]"} ${className}`}
+      className={`w-full ${darkBackground ? "bg-black" : "bg-[#0a0a0a]"} ${className}`}
       aria-label={label || "Category hero"}
     >
-      <div className="relative mx-auto w-full max-w-[1600px] overflow-hidden aspect-[9/16] max-h-[min(72vh,720px)] md:aspect-[21/9] md:max-h-none">
+      <div className="mx-auto w-full max-w-[1600px]">
         <img
           src={mobileSrc}
           alt={label || "Category banner"}
-          className="absolute inset-0 h-full w-full object-cover object-center md:hidden"
+          className="block w-full h-auto md:hidden"
           loading="eager"
           fetchPriority="high"
           decoding="async"
-          width={1080}
-          height={1920}
+          width={mW}
+          height={mH}
         />
         <img
           src={desktopSrc}
-          alt=""
-          aria-hidden
-          className="absolute inset-0 hidden h-full w-full object-cover object-center md:block"
+          alt={label ? `${label} (desktop)` : "Category banner"}
+          className="hidden md:block w-full h-auto"
           loading="eager"
           fetchPriority="high"
           decoding="async"
-          width={1920}
-          height={820}
+          width={dW}
+          height={dH}
         />
       </div>
     </section>

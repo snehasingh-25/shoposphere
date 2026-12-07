@@ -39,6 +39,22 @@ export function isMagicJewelleryCategory(parent) {
   return false;
 }
 
+/** True when product is linked to Magic Jewellery (customize flow hides A4/A3 size picker). */
+export function productBelongsToMagicJewellery(product) {
+  if (!product) return false;
+  const buckets = [];
+  if (Array.isArray(product.categories)) {
+    for (const row of product.categories) {
+      buckets.push(row?.category || row);
+    }
+  }
+  if (product.category) buckets.push(product.category);
+  if (buckets.some((cat) => cat && isMagicJewelleryCategory(cat))) return true;
+  const series = String(product.animeSeries || "").toLowerCase();
+  if (series.includes("magic") && (series.includes("jewel") || series.includes("jewellery"))) return true;
+  return false;
+}
+
 export function is3dLayeredWallArtCategory(parent) {
   if (!parent) return false;
   const slug = String(parent.slug || "").toLowerCase().trim();

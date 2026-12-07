@@ -6,7 +6,14 @@ import {
   browseStripLabelClass,
   browseStripWrapClass,
   browseUnderlineClasses,
+  browseSkeletonRingClass,
 } from "./categoryBrowseStripStyles";
+import { isMagicJewelleryCategory, is3dLayeredWallArtCategory } from "../utils/frameCategoryHero";
+import {
+  GLOW_IN_DARK_ALL_SERIES_ICON,
+  LAYERED_3D_ALL_SERIES_ICON,
+} from "../constants/glowInDarkBanners";
+import { isGlowInDarkCategory } from "../utils/glowDarkTheme";
 
 const FALLBACK_IMAGE =
   "https://res.cloudinary.com/dgha7rmvi/image/upload/v1790938603/ecommerce/qgmkzkfugqwdw7clr431.jpg";
@@ -29,6 +36,7 @@ export default function AnimeSubCategoryGrid({
   forceLoading = false,
 }) {
   const onDarkPage = variant === "premium";
+  const glowNeonFromRoute = isGlowInDarkCategory({ slug: parentSlug, name: parentName });
   const [subCategories, setSubCategories] = useState([]);
   const [parent, setParent] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -68,15 +76,16 @@ export default function AnimeSubCategoryGrid({
   }, [parentSlug, api, forceLoading]);
 
   if (loading) {
-    const pulseBg = onDarkPage ? "bg-zinc-800/60 ring-zinc-700" : "bg-slate-200/60 ring-slate-300";
-    const pulseLine = onDarkPage ? "bg-zinc-700" : "bg-slate-100";
+    const loadingStripOpts = { onDarkPage, glowNeon: glowNeonFromRoute };
+    const pulseBg = browseSkeletonRingClass(loadingStripOpts);
+    const pulseLine = glowNeonFromRoute ? "bg-zinc-800" : onDarkPage ? "bg-zinc-700" : "bg-slate-100";
     return (
       <div className="px-4 sm:px-6 lg:px-8 py-3">
-        <div className={browseStripWrapClass({ onDarkPage })}>
+        <div className={browseStripWrapClass(loadingStripOpts)}>
           <div className="flex gap-4 overflow-x-auto scrollbar-hide py-1">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="flex flex-col items-center shrink-0 gap-2">
-                <div className={`w-16 h-16 rounded-full animate-pulse ring-2 ${pulseBg}`} />
+                <div className={`w-16 h-16 rounded-full animate-pulse ${pulseBg}`} />
                 <div className={`h-3 w-14 rounded animate-pulse ${pulseLine}`} />
               </div>
             ))}
@@ -88,7 +97,15 @@ export default function AnimeSubCategoryGrid({
 
   if (!parent) return null;
 
-  const stripOpts = { onDarkPage };
+  const categoryRef = parent || { slug: parentSlug, name: parentName };
+  const glowNeon = isGlowInDarkCategory(categoryRef);
+  const stripOpts = { onDarkPage, glowNeon };
+  const hideAllSeriesChip = isMagicJewelleryCategory(categoryRef);
+  const allSeriesIcon = isGlowInDarkCategory(categoryRef)
+    ? GLOW_IN_DARK_ALL_SERIES_ICON
+    : is3dLayeredWallArtCategory(categoryRef)
+      ? LAYERED_3D_ALL_SERIES_ICON
+      : FALLBACK_IMAGE;
 
   if (!subCategories.length) {
     return (
@@ -142,13 +159,15 @@ export default function AnimeSubCategoryGrid({
       <div className={browseStripWrapClass(stripOpts)}>
         <p className={browseStripLabelClass(stripOpts)}>{parentName} — Browse by type</p>
         <div className="flex items-center gap-3 sm:gap-6 lg:gap-4 overflow-x-auto scrollbar-hide py-1 px-1">
-          {renderChip(
-            "all-series",
-            "All Series",
-            FALLBACK_IMAGE,
-            !selectedSubSlug || selectedSubSlug === "all",
-            () => onSelectSubCategory && onSelectSubCategory({ slug: "all", name: "All Series" })
-          )}
+          {!hideAllSeriesChip
+            ? renderChip(
+                "all-series",
+                "All Series",
+                allSeriesIcon,
+                !selectedSubSlug || selectedSubSlug === "all",
+                () => onSelectSubCategory && onSelectSubCategory({ slug: "all", name: "All Series" })
+              )
+            : null}
           {subCategories.map((sub) => {
             const isActive =
               (selectedSubSlug || "").toLowerCase().trim() === (sub.slug || "").toLowerCase().trim();

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import CarouselArrow from "./CarouselArrow";
-
-const BANNER_ASPECT = "1600 / 700";
+import {
+  PROMO_BANNER_DESKTOP,
+  PROMO_BANNER_MOBILE,
+} from "../constants/categoryBannerDimensions";
 
 function usePerView() {
   return 1;
@@ -38,13 +40,15 @@ function StaticBannerCarousel({ banners, className = "" }) {
           {banners.map((b, i) => (
             <div
               key={i}
-              className="relative w-full shrink-0 aspect-[1024/447] md:aspect-[1024/224] bg-[#0a0a0a]"
+              className="relative w-full shrink-0 aspect-[1024/448] md:aspect-[1024/240] bg-[#0a0a0a]"
               style={{ flex: "0 0 100%" }}
             >
               <img
                 src={b.src}
                 alt={b.alt}
                 className="absolute inset-0 w-full h-full object-contain object-center"
+                width={PROMO_BANNER_MOBILE.width}
+                height={PROMO_BANNER_MOBILE.height}
                 loading={i === 0 ? "eager" : "lazy"}
                 fetchPriority={i === 0 ? "high" : "auto"}
               />
@@ -178,7 +182,7 @@ export default function HeroPromoCarousel({ banners, className = "", useStaticFa
                   >
                     <Link
                       to={ctaLink}
-                      className="relative block overflow-hidden bg-[#0a0a0a] w-full aspect-[1024/447] md:aspect-[1024/224]"
+                      className="relative block overflow-hidden bg-[#0a0a0a] w-full aspect-[1024/448] md:aspect-[1024/240]"
                       aria-label={title ? `${title} — ${ctaText}` : ctaText}
                     >
                       {background ? (
@@ -186,6 +190,8 @@ export default function HeroPromoCarousel({ banners, className = "", useStaticFa
                           src={background}
                           alt={title || "Promotional banner"}
                           className="absolute inset-0 h-full w-full object-contain object-center"
+                          width={PROMO_BANNER_MOBILE.width}
+                          height={PROMO_BANNER_MOBILE.height}
                           decoding="async"
                           loading={idx === 0 ? "eager" : "lazy"}
                           fetchPriority={idx === 0 ? "high" : "auto"}

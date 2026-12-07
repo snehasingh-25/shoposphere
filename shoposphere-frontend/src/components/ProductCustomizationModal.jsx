@@ -5,9 +5,11 @@ import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
 import {
   buildFrameCustomMessage,
-  deriveFrameSizeVariants,
+  deriveFrameCustomizationSizes,
   formatDeliveryEta,
+  pickCustomizationCartVariant,
 } from "../utils/frameCustomizationMessage";
+import { productBelongsToMagicJewellery } from "../utils/frameCategoryHero";
 import { optimizeCloudinaryUrl } from "../utils/imageUrl";
 
 const ACCEPT = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
@@ -65,6 +67,8 @@ export default function ProductCustomizationModal({
   const [errors, setErrors] = useState({});
   const [adding, setAdding] = useState(false);
 
+  const hideFrameSizes = useMemo(() => productBelongsToMagicJewellery(product), [product]);
+
   useEffect(() => {
     if (!open) return;
     document.body.style.overflow = "hidden";
@@ -75,9 +79,9 @@ export default function ProductCustomizationModal({
 
   useEffect(() => {
     if (!open || !product) return;
-    const sizes = deriveFrameSizeVariants(product);
+    const sizes = deriveFrameCustomizationSizes(product, { hideFrameSizes });
     setSizeVariants(sizes);
-    setSelectedSizeLabel(sizes[0]?.label || "A4");
+    setSelectedSizeLabel(sizes[0]?.label || (hideFrameSizes ? "" : "A4"));
     setQuantity(1);
     setUploadedImageUrl("");
     setLocalPreviewUrl("");
@@ -100,23 +104,28 @@ export default function ProductCustomizationModal({
         setFrameDesigns(DEFAULT_DESIGNS);
         setSelectedDesignId(DEFAULT_DESIGNS[0].id);
       });
-  }, [open, product]);
+  }, [open, product, hideFrameSizes]);
 
   const selectedDesign = useMemo(
     () => frameDesigns.find((d) => d.id === selectedDesignId) || frameDesigns[0],
     [frameDesigns, selectedDesignId]
   );
 
-  const activeSize = useMemo(
+  const selectedSize = useMemo(
     () => sizeVariants.find((s) => s.label === selectedSizeLabel) || sizeVariants[0],
     [sizeVariants, selectedSizeLabel]
   );
 
+  const cartVariant = useMemo(
+    () => pickCustomizationCartVariant(product, selectedSize, hideFrameSizes),
+    [product, selectedSize, hideFrameSizes]
+  );
+
   const unitPrice = useMemo(() => {
-    const base = Number(activeSize?.price || product?.price || 0);
+    const base = Number(cartVariant?.price || product?.price || 0);
     const offset = Number(selectedDesign?.priceOffset || 0);
     return base + offset;
-  }, [activeSize?.price, product?.price, selectedDesign?.priceOffset]);
+  }, [cartVariant?.price, product?.price, selectedDesign?.priceOffset]);
 
   const previewImageUrl = localPreviewUrl || uploadedImageUrl;
   const hasUploadedPhoto = Boolean(previewImageUrl);
@@ -130,7 +139,10 @@ export default function ProductCustomizationModal({
       next.photo = "Please wait for the upload to finish.";
     }
     if (!selectedDesignId) next.design = "Select a frame design.";
-    if (!activeSize?.label) next.size = "Select a frame size.";
+    if (!hideFrameSizes && !selectedSize?.label) next.size = "Select a frame size.";
+    if (hideFrameSizes && !cartVariant?.id) {
+      next.size = "This product is not set up for checkout. Contact support.";
+    }
     const wa = whatsapp.replace(/\D/g, "");
     if (wa.length < WHATSAPP_MIN) {
       next.whatsapp = `Enter at least ${WHATSAPP_MIN} digits for design approval on WhatsApp.`;
@@ -186,7 +198,7 @@ export default function ProductCustomizationModal({
       toast.error("Please complete all required customization fields.");
       return;
     }
-    if (!product?.id || !activeSize?.id) {
+    if (!product?.id || !cartVariant?.id) {
       toast.error("This product is not available for checkout right now.");
       return;
     }
@@ -201,10 +213,10 @@ export default function ProductCustomizationModal({
       const ok = await addToCart(
         product,
         {
-          id: activeSize.id,
-          sizeLabel: activeSize.label,
+          id: cartVariant.id,
+          sizeLabel: hideFrameSizes ? cartVariant.label : selectedSize?.label || cartVariant.label,
           price: unitPrice,
-          originalPrice: activeSize.originalPrice,
+          originalPrice: cartVariant.originalPrice,
         },
         quantity,
         {
@@ -333,55 +345,58 @@ export default function ProductCustomizationModal({
                 <FieldError message={errors.whatsapp} />
               </div>
 
-              {/* 4 — Frame size (compact chips) */}
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-neutral-900">Frame size</span>
-                  <InfoHint title="Size affects price and print dimensions." />
-                </div>
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Frame size">
-                  {sizeVariants.map((s) => {
-                    const selected = selectedSizeLabel === s.label;
-                    return (
-                      <button
-                        key={s.label}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => setSelectedSizeLabel(s.label)}
-                        title={`${s.label} — ₹${Number(s.price).toLocaleString("en-IN")}`}
-                        className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                          selected
-                            ? "border-neutral-900 bg-neutral-900 text-white"
-                            : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-500"
-                        }`}
-                      >
-                        <span
-                          className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${
-                            selected ? "border-white bg-white" : "border-neutral-400 bg-white"
+              {!hideFrameSizes && sizeVariants.length > 0 ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-neutral-900">Frame size</span>
+                    <InfoHint title="Size affects price and print dimensions." />
+                  </div>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Frame size">
+                    {sizeVariants.map((s) => {
+                      const selected = selectedSizeLabel === s.label;
+                      return (
+                        <button
+                          key={s.label}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => setSelectedSizeLabel(s.label)}
+                          title={`${s.label} — ₹${Number(s.price).toLocaleString("en-IN")}`}
+                          className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                            selected
+                              ? "border-neutral-900 bg-neutral-900 text-white"
+                              : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-500"
                           }`}
-                          aria-hidden
                         >
-                          {selected ? (
-                            <svg className="h-2.5 w-2.5 text-neutral-900" viewBox="0 0 12 12" fill="currentColor">
-                              <path d="M10.2 3.2 4.8 8.6 2 5.8l1-1 1.8 1.8 4.4-4.4 1 1z" />
-                            </svg>
-                          ) : null}
-                        </span>
-                        <span>
-                          {s.label}{" "}
-                          <span className={selected ? "text-white/90" : "text-neutral-500"}>
-                            ₹{Number(s.price).toLocaleString("en-IN")}
+                          <span
+                            className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${
+                              selected ? "border-white bg-white" : "border-neutral-400 bg-white"
+                            }`}
+                            aria-hidden
+                          >
+                            {selected ? (
+                              <svg className="h-2.5 w-2.5 text-neutral-900" viewBox="0 0 12 12" fill="currentColor">
+                                <path d="M10.2 3.2 4.8 8.6 2 5.8l1-1 1.8 1.8 4.4-4.4 1 1z" />
+                              </svg>
+                            ) : null}
                           </span>
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span>
+                            {s.label}{" "}
+                            <span className={selected ? "text-white/90" : "text-neutral-500"}>
+                              ₹{Number(s.price).toLocaleString("en-IN")}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <FieldError message={errors.size} />
                 </div>
+              ) : hideFrameSizes && errors.size ? (
                 <FieldError message={errors.size} />
-              </div>
+              ) : null}
 
-              {/* 5 — Frame design (compact chips, side by side) */}
+              {/* Frame design (compact chips, side by side) */}
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-bold text-neutral-900">Frame design</span>

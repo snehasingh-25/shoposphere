@@ -61,8 +61,8 @@ export default function BannerSlider({ bannerType = "primary" }) {
 
   const currentBanner = banners[currentIndex];
 
-  // Banner dimensions: 1920×720 — aspect ratio 720/1920 = 37.5%
-  const bannerAspectRatio = (150 / 800) * 100;
+  // Match wide hero ratio used elsewhere (1024×240 ≈ 23.44% padding trick)
+  const bannerAspectRatio = (240 / 1024) * 100;
 
   return (
     <div 
@@ -76,17 +76,12 @@ export default function BannerSlider({ bannerType = "primary" }) {
         <img
           src={optimizeCloudinaryUrl(currentBanner.imageUrl, 1200)}
           alt={currentBanner.title}
-          className="w-full h-full object-cover object-center transition-opacity duration-500"
+          className="w-full h-full object-contain object-center transition-opacity duration-500 bg-[#0a0a0a]"
           loading={currentIndex === 0 ? "eager" : "lazy"}
           fetchPriority={currentIndex === 0 ? "high" : undefined}
           decoding={currentIndex === 0 ? "sync" : "async"}
-          width={1920}
-          height={720}
-          fetchPriority="high"
-          style={{
-            objectFit: 'cover',
-            objectPosition: 'center'
-          }}
+          width={1024}
+          height={240}
         />
         
         {/* Overlay Gradient */}

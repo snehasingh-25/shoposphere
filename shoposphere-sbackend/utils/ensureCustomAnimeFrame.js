@@ -5,7 +5,7 @@ export const CUSTOM_ANIME_FRAME_NAME = "Customize Your Own Frame";
 
 /**
  * Ensures the 'Customize Your Own Frame' product exists in the DB under the anime-frames category,
- * with authoritative A4 (₹699) and A3 (₹1,099) variants.
+ * with authoritative A4 (₹599) and A3 (₹899) variants.
  */
 export async function ensureCustomAnimeFrame() {
   try {
@@ -105,8 +105,8 @@ export async function ensureCustomAnimeFrame() {
 
     // 3. Ensure required A4 and A3 variants with authoritative DB prices
     const requiredVariants = [
-      { label: "A4", price: 699, originalPrice: 1299, stock: 999 },
-      { label: "A3", price: 1099, originalPrice: 1749, stock: 999 },
+      { label: "A4", price: 599, originalPrice: 1299, stock: 999 },
+      { label: "A3", price: 899, originalPrice: 1749, stock: 999 },
     ];
 
     for (const rv of requiredVariants) {

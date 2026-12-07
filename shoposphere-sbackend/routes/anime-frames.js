@@ -86,7 +86,7 @@ function normalizeAnimeFrameProduct(p) {
     sizes: deriveSizesFromVariants(p.variants || []),
     minPrice: (p.variants || []).length > 0
       ? Math.min(...p.variants.map((v) => Number(v.price || 0)))
-      : (p.originalPrice || 699),
+      : (p.originalPrice || 599),
     isCustomizable: Boolean(p.isCustomizable),
     customizationLabel: p.customizationLabel || null,
     customizationSettings:
@@ -402,7 +402,7 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       : [
           {
             sizeLabel: "A4",
-            price: basePrice,
+            price: Number.isFinite(basePrice) && basePrice > 0 ? basePrice : 599,
             originalPrice: baseOriginalPrice,
             stock: 50,
             sku: `AF-${newProduct.id}-A4`,
@@ -410,18 +410,10 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
           },
           {
             sizeLabel: "A3",
-            price: basePrice + 400,
-            originalPrice: baseOriginalPrice ? baseOriginalPrice + 400 : null,
+            price: 899,
+            originalPrice: baseOriginalPrice ? baseOriginalPrice + 300 : null,
             stock: 50,
             sku: `AF-${newProduct.id}-A3`,
-            isActive: true,
-          },
-          {
-            sizeLabel: "A2",
-            price: basePrice + 900,
-            originalPrice: baseOriginalPrice ? baseOriginalPrice + 900 : null,
-            stock: 50,
-            sku: `AF-${newProduct.id}-A2`,
             isActive: true,
           },
         ];

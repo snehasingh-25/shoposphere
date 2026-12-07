@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useState, useMemo } from "react";
 import { useSearchParams, useParams, useNavigate } from "react-router-dom";
 import { API } from "../api";
 import ProductCard, { ProductCardSkeleton } from "../components/ProductCard";
-import CustomFrameCard from "../components/CustomFrameCard";
+import { isCustomizeYourOwnFrameProduct } from "../utils/customFrameProduct";
+import { isMagicJewelleryCategory } from "../utils/frameCategoryHero";
 import AnimeFramesBottomWidget from "../components/AnimeFramesBottomWidget";
 import HeroPromoCarousel from "../components/HeroPromoCarousel";
 import CategoryResponsiveHeroBanner from "../components/CategoryResponsiveHeroBanner";
@@ -273,18 +274,10 @@ export default function AnimeFrames() {
     );
   };
 
-  const customProduct = useMemo(() => {
-    return products.find(
-      (p) =>
-        (p.name || "").trim().toLowerCase() === "customize your own frame" ||
-        p.isCustomizable === true
-    );
-  }, [products]);
-
-  const readyMadeProducts = useMemo(() => {
-    if (!customProduct) return products;
-    return products.filter((p) => p.id !== customProduct.id);
-  }, [products, customProduct]);
+  const readyMadeProducts = useMemo(
+    () => products.filter((p) => !isCustomizeYourOwnFrameProduct(p)),
+    [products]
+  );
 
   const filteredReadyMadeProducts = useMemo(() => {
     if (mainParent && selectedSubSlug) {
@@ -322,7 +315,10 @@ export default function AnimeFrames() {
 
   const displayLabel = useMemo(() => {
     if (selectedSubName) return selectedSubName;
-    if (mainParent) return `${mainParent.name} — All Series`;
+    if (mainParent) {
+      if (isMagicJewelleryCategory(mainParent)) return mainParent.name;
+      return `${mainParent.name} — All Series`;
+    }
     if (selectedSeries !== "All Series") return `${selectedSeries} Frames`;
     return "Frames Collection";
   }, [selectedSeries, selectedSubName, mainParent]);
@@ -476,7 +472,6 @@ export default function AnimeFrames() {
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-5 gap-2">
-            <CustomFrameCard product={customProduct} onDarkBg={premiumMode} />
             {filteredReadyMadeProducts.map((p) => (
               <ProductCard
                 key={p.id}
