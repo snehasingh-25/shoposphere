@@ -1,11 +1,14 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { memo } from "react";
+import { isAnimeFramesShopRoute, isMagicJewelleryFramesRoute } from "../utils/frameCategoryHero";
 
 function AnimeFramesBottomWidget() {
+  const { pathname } = useLocation();
+  if (!isAnimeFramesShopRoute(pathname) || isMagicJewelleryFramesRoute(pathname)) return null;
+
   return (
     <section
-      className="px-4 sm:px-6 lg:px-8"
-      style={{ paddingTop: "40px", marginTop: 0, marginBottom: 0, paddingBottom: 0 }}
+      className="px-4 sm:px-6 lg:px-8 pt-6 pb-2 sm:pt-8 sm:pb-3"
       aria-label="Create Your Own Anime Frame"
     >
       <Link

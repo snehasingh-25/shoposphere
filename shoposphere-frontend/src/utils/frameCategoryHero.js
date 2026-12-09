@@ -111,3 +111,20 @@ export function categorySlugHasStaticHero(slug) {
 
 /** Shop + frames category pages */
 export const getCategoryHeroBanners = getFrameCategoryHeroBanners;
+
+/** Listing routes that show the customize promo above reviews (not /customize). */
+export function isAnimeFramesShopRoute(pathname) {
+  if (!pathname?.startsWith("/anime-frames")) return false;
+  if (pathname === "/anime-frames/customize" || pathname.startsWith("/anime-frames/customize/")) {
+    return false;
+  }
+  return true;
+}
+
+/** `/anime-frames/:magic-jewellery-slug` (and sub-routes). */
+export function isMagicJewelleryFramesRoute(pathname) {
+  if (!pathname?.startsWith("/anime-frames/")) return false;
+  const categorySlug = pathname.split("/").filter(Boolean)[1];
+  if (!categorySlug || categorySlug === "customize") return false;
+  return isMagicJewelleryCategory({ slug: categorySlug, name: "" });
+}

@@ -4,7 +4,6 @@ import { API } from "../api";
 import ProductCard, { ProductCardSkeleton } from "../components/ProductCard";
 import { isCustomizeYourOwnFrameProduct } from "../utils/customFrameProduct";
 import { isMagicJewelleryCategory } from "../utils/frameCategoryHero";
-import AnimeFramesBottomWidget from "../components/AnimeFramesBottomWidget";
 import HeroPromoCarousel from "../components/HeroPromoCarousel";
 import CategoryResponsiveHeroBanner from "../components/CategoryResponsiveHeroBanner";
 import {
@@ -339,7 +338,10 @@ export default function AnimeFrames() {
     if (!categorySlug) return null;
     return { slug: categorySlug, name: "" };
   }, [categorySlug]);
-  const premiumMode = isGlowInDarkCategory(mainParent || routeCategoryRef);
+  const categoryThemeRef = mainParent || routeCategoryRef;
+  const glowDarkMode = isGlowInDarkCategory(categoryThemeRef);
+  const magicJewelleryMode = isMagicJewelleryCategory(categoryThemeRef);
+  const premiumMode = glowDarkMode;
   const categoryHero = useMemo(() => {
     const parentMatchesRoute =
       mainParent &&
@@ -355,28 +357,34 @@ export default function AnimeFrames() {
     !categoryHero && !parentCategoryResolving && (!categorySlug || parentCategoryReady);
 
   return (
-    <div
-      className={`min-h-screen pb-0 mb-0 ${premiumMode ? "bg-[#0a0a0a]" : ""}`}
-      style={{ paddingBottom: 0, marginBottom: 0 }}
-    >
+    <div className={`pb-0 mb-0 ${glowDarkMode ? "bg-[#0a0a0a]" : ""}`}>
       {categoryHero ? (
         <CategoryResponsiveHeroBanner
           {...categoryHero}
-          darkBackground={premiumMode}
+          darkBackground={glowDarkMode}
+          accentGlow={glowDarkMode ? "glow" : magicJewelleryMode ? "pink" : null}
           className={
-            premiumMode
-              ? "border-b border-zinc-700/80"
-              : "border-b border-black/10"
+            glowDarkMode
+              ? "border-b border-[#39ff14]/20"
+              : magicJewelleryMode
+                ? "border-b border-pink-200/80 shadow-[0_8px_36px_rgba(251,207,232,0.65)]"
+                : "border-b border-black/10"
           }
         />
       ) : parentCategoryResolving ? (
         <div
-          className={`w-full border-b ${premiumMode ? "border-[#39ff14]/20 bg-[#0a0a0a]" : "border-black/10 bg-neutral-100"}`}
+          className={`w-full border-b ${
+            glowDarkMode
+              ? "border-[#39ff14]/20 bg-[#0a0a0a]"
+              : magicJewelleryMode
+                ? "border-pink-200/70 bg-rose-50/50"
+                : "border-black/10 bg-neutral-100"
+          }`}
           aria-hidden
         >
           <div
             className={`mx-auto w-full max-w-[1600px] min-h-[140px] md:min-h-[280px] ${
-              premiumMode ? "bg-zinc-900/80" : "bg-neutral-200/80"
+              glowDarkMode ? "bg-zinc-900/80" : "bg-neutral-200/80"
             }`}
           />
         </div>
@@ -384,7 +392,13 @@ export default function AnimeFrames() {
         <HeroPromoCarousel
           banners={banners}
           useStaticFallback={!categorySlug}
-          className={premiumMode ? "border-b border-[#39ff14]/20" : ""}
+          className={
+            glowDarkMode
+              ? "border-b border-[#39ff14]/20"
+              : magicJewelleryMode
+                ? "border-b border-pink-200/60"
+                : ""
+          }
         />
       ) : null}
 
@@ -436,7 +450,7 @@ export default function AnimeFrames() {
         </div>
       )}
 
-      <div className={`px-6 sm:px-8 pt-3 lg:pt-2 ${premiumMode ? "text-white" : ""}`}>
+      <div className={`px-6 sm:px-8 pt-3 lg:pt-2 ${glowDarkMode ? "text-white" : ""}`}>
         {!premiumMode ? (
           <div className="mb-2 lg:mb-1 flex items-center justify-between">
             <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">{displayLabel}</h1>
@@ -486,7 +500,6 @@ export default function AnimeFrames() {
         )}
       </div>
 
-      <AnimeFramesBottomWidget />
     </div>
   );
 }

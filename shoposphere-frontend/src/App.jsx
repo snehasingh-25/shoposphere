@@ -11,6 +11,7 @@ import BottomMenuBar from "./components/BottomMenuBar";
 import Footer from "./components/Footer";
 import FollowUsStrip from "./components/FollowUsStrip";
 import GoogleReviewsSection from "./components/GoogleReviewsSection";
+import AnimeFramesBottomWidget from "./components/AnimeFramesBottomWidget";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ChatBot from "./components/ChatBot";
 import WhatsAppFloatingButton from "./components/WhatsAppFloatingButton";
@@ -98,6 +99,7 @@ function PublicLayout() {
           <Route path="/search" element={<Search />} />
         </Routes>
       </div>
+      <AnimeFramesBottomWidget />
       <GoogleReviewsSection />
       <FollowUsStrip />
       <Footer />

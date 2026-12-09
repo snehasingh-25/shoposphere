@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { useLocation } from "react-router-dom";
 import { API } from "../api";
 import { isGlowDarkFramesRoute } from "../utils/glowDarkTheme";
+import { isAnimeFramesShopRoute, isMagicJewelleryFramesRoute } from "../utils/frameCategoryHero";
 
 const GMB_PAGE_LINK = "https://share.google/6eK5jlt0kLtqc5l3B";
 
@@ -203,14 +204,21 @@ export default function GoogleReviewsSection() {
   if (shouldHide(pathname)) return null;
 
   const glowDark = isGlowDarkFramesRoute(pathname);
-  const isPrecededByBanner = pathname === "/anime-frames";
+  const framesShop = isAnimeFramesShopRoute(pathname);
+  const tightBelowCustomizePromo =
+    framesShop && !glowDark && !isMagicJewelleryFramesRoute(pathname);
 
   return (
     <section
       className={`relative z-10 px-4 sm:px-6 lg:px-8 overflow-hidden ${
         glowDark ? "frames-glow-dark-chrome frames-glow-dark-reviews" : ""
-      } ${isPrecededByBanner && !glowDark ? "pt-10 pb-14 sm:pb-18" : glowDark ? "py-10 sm:py-12" : "py-14 sm:py-18"}`}
-      style={isPrecededByBanner && !glowDark ? { paddingTop: "40px" } : undefined}
+      } ${
+        tightBelowCustomizePromo
+          ? "pt-2 pb-12 sm:pt-3 sm:pb-14"
+          : glowDark
+            ? "py-10 sm:py-12"
+            : "py-14 sm:py-18"
+      }`}
       aria-label="Google Customer Reviews"
     >
       {/* ─── Ambient Glow Blobs for Glassmorphism Refraction ─── */}

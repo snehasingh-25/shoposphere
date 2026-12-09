@@ -36,7 +36,9 @@ export default function AnimeSubCategoryGrid({
   forceLoading = false,
 }) {
   const onDarkPage = variant === "premium";
-  const glowNeonFromRoute = isGlowInDarkCategory({ slug: parentSlug, name: parentName });
+  const routeRef = { slug: parentSlug, name: parentName };
+  const glowNeonFromRoute = isGlowInDarkCategory(routeRef);
+  const pinkGlowFromRoute = isMagicJewelleryCategory(routeRef);
   const [subCategories, setSubCategories] = useState([]);
   const [parent, setParent] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -76,9 +78,19 @@ export default function AnimeSubCategoryGrid({
   }, [parentSlug, api, forceLoading]);
 
   if (loading) {
-    const loadingStripOpts = { onDarkPage, glowNeon: glowNeonFromRoute };
+    const loadingStripOpts = {
+      onDarkPage: onDarkPage && !pinkGlowFromRoute,
+      glowNeon: glowNeonFromRoute,
+      pinkGlow: pinkGlowFromRoute,
+    };
     const pulseBg = browseSkeletonRingClass(loadingStripOpts);
-    const pulseLine = glowNeonFromRoute ? "bg-zinc-800" : onDarkPage ? "bg-zinc-700" : "bg-slate-100";
+    const pulseLine = glowNeonFromRoute
+      ? "bg-zinc-800"
+      : pinkGlowFromRoute
+        ? "bg-pink-200/60"
+        : onDarkPage
+          ? "bg-zinc-700"
+          : "bg-slate-100";
     return (
       <div className="px-4 sm:px-6 lg:px-8 py-3">
         <div className={browseStripWrapClass(loadingStripOpts)}>
@@ -99,7 +111,8 @@ export default function AnimeSubCategoryGrid({
 
   const categoryRef = parent || { slug: parentSlug, name: parentName };
   const glowNeon = isGlowInDarkCategory(categoryRef);
-  const stripOpts = { onDarkPage, glowNeon };
+  const pinkGlow = isMagicJewelleryCategory(categoryRef);
+  const stripOpts = { onDarkPage: onDarkPage && !pinkGlow, glowNeon, pinkGlow };
   const hideAllSeriesChip = isMagicJewelleryCategory(categoryRef);
   const allSeriesIcon = isGlowInDarkCategory(categoryRef)
     ? GLOW_IN_DARK_ALL_SERIES_ICON
