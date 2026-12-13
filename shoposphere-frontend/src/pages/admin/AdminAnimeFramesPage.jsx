@@ -41,7 +41,6 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
     sizes: [
       { label: "A4", price: 699, originalPrice: 1299, stock: 50 },
       { label: "A3", price: 1099, originalPrice: 1699, stock: 50 },
-      { label: "A2", price: 1599, originalPrice: 2199, stock: 50 },
     ],
   });
 
@@ -149,7 +148,6 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
       sizes: [
         { label: "A4", price: 699, originalPrice: 1299, stock: 50 },
         { label: "A3", price: 1099, originalPrice: 1699, stock: 50 },
-        { label: "A2", price: 1599, originalPrice: 2199, stock: 50 },
       ],
     });
     setShowAddCatInput(false);
@@ -173,18 +171,21 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
     const minP = frame.minPrice || frame.price || 699;
     const origP = frame.originalPrice || "";
 
-    const frameSizes = Array.isArray(frame.sizes) && frame.sizes.length > 0
-      ? frame.sizes.map((s) => ({
-          label: s.label || s.sizeLabel,
-          price: s.price,
-          originalPrice: s.originalPrice,
-          stock: s.stock || 50,
-        }))
-      : [
-          { label: "A4", price: minP, originalPrice: origP, stock: 50 },
-          { label: "A3", price: Number(minP) + 400, originalPrice: origP ? Number(origP) + 400 : null, stock: 50 },
-          { label: "A2", price: Number(minP) + 900, originalPrice: origP ? Number(origP) + 900 : null, stock: 50 },
-        ];
+    const mapSizeRow = (s) => ({
+      label: s.label || s.sizeLabel,
+      price: s.price,
+      originalPrice: s.originalPrice,
+      stock: s.stock || 50,
+    });
+    const withoutA2 = (rows) =>
+      rows.filter((s) => String(s.label || "").toUpperCase() !== "A2");
+    const frameSizes =
+      Array.isArray(frame.sizes) && frame.sizes.length > 0
+        ? withoutA2(frame.sizes.map(mapSizeRow))
+        : [
+            { label: "A4", price: minP, originalPrice: origP, stock: 50 },
+            { label: "A3", price: Number(minP) + 400, originalPrice: origP ? Number(origP) + 400 : null, stock: 50 },
+          ];
 
     const currentSeries = (frame.animeSeries || "").trim();
     // Only pre-select if it exists in admin categories

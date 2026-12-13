@@ -73,7 +73,7 @@ export function deriveFrameSizeVariants(product) {
       });
     }
   }
-  const order = ["A4", "A3", "A2", "A1"];
+  const order = ["A4", "A3", "A1"];
   return [...byLabel.values()].sort(
     (a, b) => (order.indexOf(a.label) === -1 ? 99 : order.indexOf(a.label)) - (order.indexOf(b.label) === -1 ? 99 : order.indexOf(b.label))
   );

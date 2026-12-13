@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { API } from "../api";
 import { shuffleArray } from "../utils/shuffle";
+import { buildWhatsAppUrl } from "../constants/contact";
 
 export default function Products() {
   const [products, setProducts] = useState([]);
@@ -46,9 +47,7 @@ export default function Products() {
             className="mt-4 w-full bg-purple-600 text-white py-2 rounded hover:bg-purple-700"
             onClick={() => {
               const msg = `Product: ${p.name}`;
-              window.open(
-                `https://wa.me/917976948872?text=${encodeURIComponent(msg)}`
-              );
+              window.open(buildWhatsAppUrl(msg));
             }}
           >
             Order on WhatsApp

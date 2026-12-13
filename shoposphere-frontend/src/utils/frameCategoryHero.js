@@ -7,6 +7,9 @@ import {
 const LAYERED_3D_BANNER_MOBILE = "/banners/3d-layered-wall-art-mobile.png";
 const LAYERED_3D_BANNER_DESKTOP = "/banners/3d-layered-wall-art-desktop.png";
 
+/** Bottom-of-page promo on 3D Layered category (replaces customize banner). */
+export const LAYERED_3D_EXPLORE_PROMO_BANNER = "/banners/3d-layered-explore-promo.png";
+
 const MAGIC_JEWELLERY_BANNER_MOBILE = "/banners/magic-jewellery-mobile.png";
 const MAGIC_JEWELLERY_BANNER_DESKTOP = "/banners/magic-jewellery-desktop.png";
 
@@ -127,4 +130,12 @@ export function isMagicJewelleryFramesRoute(pathname) {
   const categorySlug = pathname.split("/").filter(Boolean)[1];
   if (!categorySlug || categorySlug === "customize") return false;
   return isMagicJewelleryCategory({ slug: categorySlug, name: "" });
+}
+
+/** `/anime-frames/:3d-layered-slug` (and sub-routes). */
+export function is3dLayeredWallArtFramesRoute(pathname) {
+  if (!pathname?.startsWith("/anime-frames/")) return false;
+  const categorySlug = pathname.split("/").filter(Boolean)[1];
+  if (!categorySlug || categorySlug === "customize") return false;
+  return is3dLayeredWallArtCategory({ slug: categorySlug, name: "" });
 }

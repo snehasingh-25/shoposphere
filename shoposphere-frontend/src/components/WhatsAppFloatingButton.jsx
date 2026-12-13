@@ -1,6 +1,8 @@
+import { WHATSAPP_WA_ME_NUMBER } from "../constants/contact";
+
 export default function WhatsAppFloatingButton() {
   const buildHref = () => {
-    const phone = "917976948872";
+    const phone = WHATSAPP_WA_ME_NUMBER;
     let productName = "";
     let priceText = "";
 

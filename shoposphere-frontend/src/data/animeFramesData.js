@@ -484,7 +484,7 @@ export const ANIME_FRAMES_FAQS = [
   },
   {
     q: "Can I order a custom anime frame with my own picture or manga panel?",
-    a: "Yes! Use our Custom Anime Frame section on this page to share your favorite screenshot, manga panel, or custom anime fan art. You can also message us directly on WhatsApp (+91 79769 48872) with your high-res image and we will send you a digital preview mockup before printing.",
+    a: "Yes! Use our Custom Anime Frame section on this page to share your favorite screenshot, manga panel, or custom anime fan art. You can also message us directly on WhatsApp (+91 63778 02798) with your high-res image and we will send you a digital preview mockup before printing.",
   },
   {
     q: "Will the colors fade over time?",

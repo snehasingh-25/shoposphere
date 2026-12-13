@@ -80,6 +80,39 @@ export default function BeforeAfterSlider({
     transition: isDragging ? "none" : "width 0.15s ease-out",
   };
 
+  /** 1 = fully lit label at that corner, 0 = dimmed (tracks handle position). */
+  const beforeEmphasis = Math.max(0, Math.min(1, 1 - sliderPos / 100));
+  const afterEmphasis = Math.max(0, Math.min(1, sliderPos / 100));
+  const badgeMotion = isDragging ? "none" : "opacity 0.15s ease-out, filter 0.15s ease-out, box-shadow 0.15s ease-out, transform 0.15s ease-out, background-color 0.15s ease-out, border-color 0.15s ease-out";
+
+  const beforeBadgeStyle = {
+    transition: badgeMotion,
+    opacity: 0.42 + beforeEmphasis * 0.58,
+    filter: `brightness(${0.82 + beforeEmphasis * 0.28})`,
+    transform: `scale(${0.97 + beforeEmphasis * 0.03})`,
+    backgroundColor: `rgba(0, 0, 0, ${0.28 + beforeEmphasis * 0.52})`,
+    borderColor: `rgba(255, 255, 255, ${0.12 + beforeEmphasis * 0.55})`,
+    boxShadow:
+      beforeEmphasis > 0.55
+        ? `0 0 ${10 + beforeEmphasis * 14}px rgba(255, 255, 255, ${0.08 + beforeEmphasis * 0.22})`
+        : "0 2px 8px rgba(0,0,0,0.25)",
+    color: `rgba(255, 255, 255, ${0.55 + beforeEmphasis * 0.45})`,
+  };
+
+  const afterBadgeStyle = {
+    transition: badgeMotion,
+    opacity: 0.42 + afterEmphasis * 0.58,
+    filter: `brightness(${0.88 + afterEmphasis * 0.22})`,
+    transform: `scale(${0.97 + afterEmphasis * 0.03})`,
+    backgroundColor: `rgba(245, 158, 11, ${0.28 + afterEmphasis * 0.62})`,
+    borderColor: `rgba(253, 230, 138, ${0.2 + afterEmphasis * 0.65})`,
+    boxShadow:
+      afterEmphasis > 0.55
+        ? `0 0 ${12 + afterEmphasis * 18}px rgba(251, 191, 36, ${0.15 + afterEmphasis * 0.45})`
+        : "0 2px 8px rgba(0,0,0,0.25)",
+    color: `rgba(255, 255, 255, ${0.55 + afterEmphasis * 0.45})`,
+  };
+
   return (
     <section
       className={
@@ -174,13 +207,35 @@ export default function BeforeAfterSlider({
             />
           </div>
 
-          <div className="absolute top-3 left-3 z-10 pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-black/60 text-white backdrop-blur-md border border-white/20 shadow-md">
-            <span className="w-2 h-2 rounded-full bg-slate-400" />
+          <div
+            className="absolute top-3 left-3 z-10 pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider backdrop-blur-md border"
+            style={beforeBadgeStyle}
+          >
+            <span
+              className="w-2 h-2 rounded-full bg-slate-300 shrink-0"
+              style={{
+                transition: badgeMotion,
+                opacity: 0.45 + beforeEmphasis * 0.55,
+                boxShadow:
+                  beforeEmphasis > 0.6 ? "0 0 6px rgba(226, 232, 240, 0.9)" : "none",
+              }}
+            />
             <span>{beforeLabel}</span>
           </div>
 
-          <div className="absolute top-3 right-3 z-10 pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-500/90 text-white backdrop-blur-md border border-amber-300/40 shadow-md">
-            <span className="w-2 h-2 rounded-full bg-yellow-200 animate-pulse" />
+          <div
+            className="absolute top-3 right-3 z-10 pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider backdrop-blur-md border"
+            style={afterBadgeStyle}
+          >
+            <span
+              className={`w-2 h-2 rounded-full bg-yellow-200 shrink-0 ${afterEmphasis > 0.55 ? "animate-pulse" : ""}`}
+              style={{
+                transition: badgeMotion,
+                opacity: 0.45 + afterEmphasis * 0.55,
+                boxShadow:
+                  afterEmphasis > 0.6 ? "0 0 8px rgba(254, 240, 138, 0.95)" : "none",
+              }}
+            />
             <span>{afterLabel}</span>
           </div>
 

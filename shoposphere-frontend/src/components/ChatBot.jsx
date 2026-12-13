@@ -3,7 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { API } from "../api";
 import ProductCard from "./ProductCard";
 
-const WHATSAPP_LINK = "https://wa.me/917976948872?text=" + encodeURIComponent("Hello! I need assistance with GiftChoice.");
+import { buildWhatsAppUrl } from "../constants/contact";
+
+const WHATSAPP_LINK = buildWhatsAppUrl();
 
 const WELCOME_MESSAGE = {
   id: "welcome",

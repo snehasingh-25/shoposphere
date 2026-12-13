@@ -8,17 +8,26 @@ import { ANIME_FRAMES_CATEGORY_SLUG } from "../utils/animeFrameBundle.js";
 import { hardprintFieldsFromRequest } from "../utils/hardprintVideo.js";
 import { normalizeCustomizationSettings } from "../utils/customization.js";
 import { ensureCustomAnimeFrame, CUSTOM_ANIME_FRAME_NAME } from "../utils/ensureCustomAnimeFrame.js";
+import {
+  formatPrismaProductError,
+  parseJsonArray,
+  sanitizeImageMetaList,
+  toJsonTextField,
+} from "../utils/jsonDb.js";
 
 const router = express.Router();
 
-function parseJsonArray(raw) {
-  if (raw == null || raw === "") return [];
-  if (Array.isArray(raw)) return raw;
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+async function assertShopCategoryIdsExist(categoryIds) {
+  const ids = [...new Set(categoryIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0))];
+  if (!ids.length) return;
+  const rows = await prisma.category.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  if (rows.length !== ids.length) {
+    const missing = ids.filter((id) => !rows.some((r) => r.id === id));
+    const err = new Error(
+      `Invalid shop category id(s): ${missing.join(", ")}. Refresh admin categories and select again.`
+    );
+    err.statusCode = 400;
+    throw err;
   }
 }
 
@@ -29,6 +38,8 @@ async function syncFrameShopCategories(productId, categoryIdsRaw, animeCatId) {
     .filter((id) => Number.isFinite(id) && id > 0);
   const unique = new Set(extraIds);
   if (animeCatId) unique.add(Number(animeCatId));
+
+  await assertShopCategoryIdsExist([...unique]);
 
   await prisma.productCategory.deleteMany({ where: { productId } });
   if (unique.size === 0) return;
@@ -352,87 +363,105 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       });
     }
 
-    // 6. Create Product
-    const newProduct = await prisma.product.create({
-      data: {
-        name: name.trim(),
-        description: description ? description.trim() : "",
-        badge: badge ? badge.trim() : null,
-        originalPrice: baseOriginalPrice,
-        images: JSON.stringify(finalImages),
-        imagesMeta: uploadedImageMetas.length ? JSON.stringify(uploadedImageMetas) : null,
-        keywords: JSON.stringify(keywordsArray),
-        isAnimeFrame: true,
-        isActive: isActive !== "false" && isActive !== false,
-        beforeImage: finalBeforeImage,
-        afterImage: finalAfterImage,
-        returnExchangeInfo: returnExchangeInfo ? returnExchangeInfo.trim() : null,
-        animeSeries: animeSeries ? animeSeries.trim() : "All Series",
-        showHardprintVideo: hardprintFields.showHardprintVideo,
-        hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
-        isCustomizable: customizableFlag,
-        customizationLabel:
-          customizationLabel != null && String(customizationLabel).trim() !== ""
-            ? String(customizationLabel).trim().slice(0, 191)
-            : customizableFlag
-            ? "Upload Your Photo"
-            : null,
-        customizationSettings: normalizedCustomizationSettings
-          ? JSON.stringify(normalizedCustomizationSettings)
-          : customizableFlag
-          ? JSON.stringify({ enabled: true })
-          : null,
-        categories: {
-          create: [{ categoryId: animeCat.id }],
-        },
-      },
-    });
+    const metaForDb = sanitizeImageMetaList(uploadedImageMetas);
+    const shopExtraIds = parseJsonArray(categoryIds)
+      .map((id) => Number(id))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    await assertShopCategoryIdsExist([animeCat.id, ...shopExtraIds]);
 
-    // 7. Create Standard Frame Variants (A4, A3, A2) or Custom Sizes
-    const parsedSizes = parseJsonArray(sizes);
-    const variantsToCreate = parsedSizes.length > 0
-      ? parsedSizes.map((s, idx) => ({
-          sizeLabel: String(s.label || s.sizeLabel || "Standard").trim(),
-          price: parseFloat(s.price) || basePrice,
-          originalPrice: s.originalPrice ? parseFloat(s.originalPrice) : baseOriginalPrice,
-          stock: parseInt(s.stock, 10) || 50,
-          sku: `AF-${newProduct.id}-${idx + 1}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-          isActive: true,
-        }))
-      : [
-          {
-            sizeLabel: "A4",
-            price: Number.isFinite(basePrice) && basePrice > 0 ? basePrice : 599,
-            originalPrice: baseOriginalPrice,
-            stock: 50,
-            sku: `AF-${newProduct.id}-A4`,
-            isActive: true,
-          },
-          {
-            sizeLabel: "A3",
-            price: 899,
-            originalPrice: baseOriginalPrice ? baseOriginalPrice + 300 : null,
-            stock: 50,
-            sku: `AF-${newProduct.id}-A3`,
-            isActive: true,
-          },
-        ];
-
-    for (const v of variantsToCreate) {
-      await prisma.productVariant.create({
+    // 6–7. Create product, variants, and shop category links in one transaction
+    const newProduct = await prisma.$transaction(async (tx) => {
+      const created = await tx.product.create({
         data: {
-          productId: newProduct.id,
-          sizeLabel: v.sizeLabel,
-          price: v.price,
-          originalPrice: v.originalPrice,
-          stock: v.stock,
-          sku: v.sku,
-          isActive: true,
+          name: name.trim(),
+          description: description ? description.trim() : "",
+          badge: badge ? badge.trim() : null,
+          originalPrice: baseOriginalPrice,
+          images: toJsonTextField(finalImages),
+          imagesMeta: metaForDb.length ? toJsonTextField(metaForDb) : null,
+          keywords: toJsonTextField(keywordsArray),
+          isAnimeFrame: true,
+          isActive: isActive !== "false" && isActive !== false,
+          beforeImage: finalBeforeImage,
+          afterImage: finalAfterImage,
+          returnExchangeInfo: returnExchangeInfo ? returnExchangeInfo.trim() : null,
+          animeSeries: animeSeries ? animeSeries.trim() : "All Series",
+          showHardprintVideo: hardprintFields.showHardprintVideo,
+          hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
+          isCustomizable: customizableFlag,
+          customizationLabel:
+            customizationLabel != null && String(customizationLabel).trim() !== ""
+              ? String(customizationLabel).trim().slice(0, 191)
+              : customizableFlag
+              ? "Upload Your Photo"
+              : null,
+          customizationSettings: normalizedCustomizationSettings
+            ? toJsonTextField(normalizedCustomizationSettings)
+            : customizableFlag
+            ? toJsonTextField({ enabled: true })
+            : null,
+          categories: {
+            create: [{ categoryId: animeCat.id }],
+          },
         },
       });
-    }
 
-    await syncFrameShopCategories(newProduct.id, categoryIds, animeCat.id);
+      const parsedSizes = parseJsonArray(sizes);
+      const variantsToCreate =
+        parsedSizes.length > 0
+          ? parsedSizes.map((s, idx) => ({
+              sizeLabel: String(s.label || s.sizeLabel || "Standard").trim(),
+              price: parseFloat(s.price) || basePrice,
+              originalPrice: s.originalPrice ? parseFloat(s.originalPrice) : baseOriginalPrice,
+              stock: parseInt(s.stock, 10) || 50,
+              sku: `AF-${created.id}-${idx + 1}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+              isActive: true,
+            }))
+          : [
+              {
+                sizeLabel: "A4",
+                price: Number.isFinite(basePrice) && basePrice > 0 ? basePrice : 599,
+                originalPrice: baseOriginalPrice,
+                stock: 50,
+                sku: `AF-${created.id}-A4`,
+                isActive: true,
+              },
+              {
+                sizeLabel: "A3",
+                price: 899,
+                originalPrice: baseOriginalPrice ? baseOriginalPrice + 300 : null,
+                stock: 50,
+                sku: `AF-${created.id}-A3`,
+                isActive: true,
+              },
+            ];
+
+      for (const v of variantsToCreate) {
+        await tx.productVariant.create({
+          data: {
+            productId: created.id,
+            sizeLabel: v.sizeLabel,
+            price: v.price,
+            originalPrice: v.originalPrice,
+            stock: v.stock,
+            sku: v.sku,
+            isActive: true,
+          },
+        });
+      }
+
+      const uniqueCats = new Set(shopExtraIds);
+      uniqueCats.add(Number(animeCat.id));
+      await tx.productCategory.deleteMany({ where: { productId: created.id } });
+      if (uniqueCats.size > 0) {
+        await tx.productCategory.createMany({
+          data: [...uniqueCats].map((categoryId) => ({ productId: created.id, categoryId })),
+          skipDuplicates: true,
+        });
+      }
+
+      return created;
+    });
 
     const created = await prisma.product.findUnique({
       where: { id: newProduct.id },
@@ -445,7 +474,8 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
     res.status(201).json(normalizeAnimeFrameProduct(created));
   } catch (error) {
     console.error("Error creating anime frame:", error);
-    res.status(500).json({ error: error.message });
+    const status = error.statusCode || 500;
+    res.status(status).json({ error: formatPrismaProductError(error) });
   }
 });
 
@@ -628,6 +658,16 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
             },
           });
         }
+      }
+      const allowedLabels = new Set(
+        parsedSizes.map((s) => String(s.label || s.sizeLabel || "").trim()).filter(Boolean)
+      );
+      for (const v of existingProduct.variants) {
+        if (allowedLabels.has(v.sizeLabel)) continue;
+        await prisma.productVariant.update({
+          where: { id: v.id },
+          data: { isActive: false, stock: 0 },
+        });
       }
     } else if (basePrice > 0) {
       // Update base variant (A4) and adjust other existing variants accordingly

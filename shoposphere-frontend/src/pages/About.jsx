@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { API } from "../api";
 import { MemoReelCarousel as ReelCarousel } from "../components/ReelCarousel";
+import { OWNER_NAME } from "../constants/contact";
+
+const FOUNDER_PORTRAIT_SRC = "/about/descko-founder-yash-maheshwari.png";
 
 export default function About() {
   const [reels, setReels] = useState([]);
@@ -34,9 +37,9 @@ export default function About() {
           <div className="md:col-span-5 lg:col-span-4">
             <div className="relative overflow-hidden rounded-2xl shadow-[0_20px_40px_rgba(26,28,28,0.10)] aspect-3/4 max-w-130 bg-card">
               <img
-                alt="Yash Jhanwar Founder Portrait"
+                alt={`${OWNER_NAME} Founder Portrait`}
                 className="w-full h-full object-cover"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuCfzA_qLk1n47deNkKIBV1aO-jrZH6r2EO2rnTfg9n2j_xmsYQjAOe6O_2kI00-mhpn8LXcJjX8S1OPONLysTds_xEveX4uaFPhTgzNAJFKAqnXRb79NzGAz03NaVmARJe_mZX93hIM1Ji7c1pyWb3vKVNiJx05gIubue9UjhpPC2S-BLvUr2OsDyn6uBdKuCCaeBScUcBSxf24hbDv-bSVyJkHNh0_FVkt69ETL-7JC4muVQYkFsAlkCII8_BieKnXJIdYa2Unao0"
+                src={FOUNDER_PORTRAIT_SRC}
               />
             </div>
           </div>
@@ -45,7 +48,7 @@ export default function About() {
             <div className="space-y-6">
               <div>
                 <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-design-foreground">
-                  Yash Jhanwar
+                  {OWNER_NAME}
                 </h2>
                 <p className="text-base sm:text-lg text-muted">Founder &amp; Creative Director</p>
               </div>

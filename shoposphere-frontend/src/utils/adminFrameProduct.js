@@ -6,20 +6,25 @@ export const DEFAULT_FRAME_RETURN_EXCHANGE =
 export const DEFAULT_FRAME_SIZES = [
   { label: "A4", price: 599, originalPrice: 1299, stock: 50 },
   { label: "A3", price: 899, originalPrice: 1699, stock: 50 },
-  { label: "A2", price: 1599, originalPrice: 2199, stock: 50 },
 ];
+
+function withoutA2Size(rows) {
+  return rows.filter((s) => String(s.label || s.sizeLabel || "").toUpperCase() !== "A2");
+}
 
 export function frameSizesFromProduct(product) {
   if (!product) return DEFAULT_FRAME_SIZES.map((s) => ({ ...s }));
   const minP = product.minPrice ?? product.price ?? product.variants?.[0]?.price ?? 599;
   const origP = product.originalPrice ?? "";
   if (Array.isArray(product.sizes) && product.sizes.length > 0) {
-    return product.sizes.map((s) => ({
-      label: s.label || s.sizeLabel,
-      price: s.price,
-      originalPrice: s.originalPrice,
-      stock: s.stock ?? 50,
-    }));
+    return withoutA2Size(
+      product.sizes.map((s) => ({
+        label: s.label || s.sizeLabel,
+        price: s.price,
+        originalPrice: s.originalPrice,
+        stock: s.stock ?? 50,
+      }))
+    );
   }
   if (Array.isArray(product.variants) && product.variants.length > 0) {
     const byLabel = new Map();
@@ -34,13 +39,12 @@ export function frameSizesFromProduct(product) {
         });
       }
     }
-    const list = [...byLabel.values()];
+    const list = withoutA2Size([...byLabel.values()]);
     if (list.length) return list;
   }
   return [
     { label: "A4", price: minP, originalPrice: origP, stock: 50 },
     { label: "A3", price: 899, originalPrice: origP ? Number(origP) + 300 : null, stock: 50 },
-    { label: "A2", price: Number(minP) + 900, originalPrice: origP ? Number(origP) + 900 : null, stock: 50 },
   ];
 }
 

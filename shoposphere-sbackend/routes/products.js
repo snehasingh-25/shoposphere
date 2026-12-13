@@ -14,6 +14,11 @@ import {
   hardprintFieldsFromRequest,
   normalizeHardprintVideoUrl,
 } from "../utils/hardprintVideo.js";
+import {
+  formatPrismaProductError,
+  sanitizeImageMetaList,
+  toJsonTextField,
+} from "../utils/jsonDb.js";
 
 const router = express.Router();
 const COLOR_UPLOAD_TOKEN_PREFIX = "__COLOR_UPLOAD_";
@@ -719,11 +724,25 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
     }
     // Build imagesMeta: only new uploads have metadata; existing URLs have none
     const newMetaByUrl = new Map(uploadedImageMetas.map((m) => [m.variants.large, m]));
-    const imagesMeta = imageUrls
-      .map((url) => newMetaByUrl.get(url))
-      .filter(Boolean);
+    const imagesMeta = sanitizeImageMetaList(
+      imageUrls.map((url) => newMetaByUrl.get(url)).filter(Boolean)
+    );
 
     const categoryIdsArray = parseJsonArray(categoryIds);
+    const categoryIdsNumeric = categoryIdsArray
+      .map((id) => Number(id))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    if (categoryIdsNumeric.length) {
+      const found = await prisma.category.findMany({
+        where: { id: { in: categoryIdsNumeric } },
+        select: { id: true },
+      });
+      if (found.length !== categoryIdsNumeric.length) {
+        return res.status(400).json({
+          error: "One or more selected categories are invalid. Refresh the page and select categories again.",
+        });
+      }
+    }
 
     const skuSet = new Set();
     for (const v of variantsToCreate) {
@@ -747,11 +766,12 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
             ? String(customizationLabel).trim().slice(0, 191)
             : null,
           originalPrice: originalPrice != null && originalPrice !== "" ? parseFloat(originalPrice) : null,
-          images: JSON.stringify(imageUrls),
-          imagesMeta: imagesMeta.length > 0 ? JSON.stringify(imagesMeta) : null,
-          videos: videoUrls.length > 0 ? JSON.stringify(videoUrls) : null,
-          instagramEmbeds: validatedInstagramEmbeds.length > 0 ? JSON.stringify(validatedInstagramEmbeds) : null,
-          keywords: JSON.stringify(keywordsArray),
+          images: toJsonTextField(imageUrls),
+          imagesMeta: imagesMeta.length > 0 ? toJsonTextField(imagesMeta) : null,
+          videos: videoUrls.length > 0 ? toJsonTextField(videoUrls) : null,
+          instagramEmbeds:
+            validatedInstagramEmbeds.length > 0 ? toJsonTextField(validatedInstagramEmbeds) : null,
+          keywords: toJsonTextField(keywordsArray),
           materialComposition: optionalProductDetailString(materialComposition),
           pattern: optionalProductDetailString(pattern),
           fitType: optionalProductDetailString(fitType),
@@ -759,7 +779,9 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
           collarStyle: optionalProductDetailString(collarStyle),
           lengthDetail: optionalProductDetailString(lengthDetail),
           countryOfOrigin: optionalProductDetailString(countryOfOrigin),
-          customizationSettings: normalizedCustomizationSettings ? JSON.stringify(normalizedCustomizationSettings) : null,
+          customizationSettings: normalizedCustomizationSettings
+            ? toJsonTextField(normalizedCustomizationSettings)
+            : null,
           isAnimeFrame: isAnimeFrame === "true" || isAnimeFrame === true,
           isActive: isActive !== "false" && isActive !== false,
           beforeImage: finalBeforeImage,
@@ -769,8 +791,8 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
           showHardprintVideo: hardprintFields.showHardprintVideo,
           hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
           categories: {
-            create: categoryIdsArray.map((categoryId) => ({
-              categoryId: Number(categoryId),
+            create: categoryIdsNumeric.map((categoryId) => ({
+              categoryId,
             })),
           },
         },
@@ -840,7 +862,7 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
     });
   } catch (error) {
     console.error("Create product error:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.statusCode || 500).json({ error: formatPrismaProductError(error) });
   }
 });
 

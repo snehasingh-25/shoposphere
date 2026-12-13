@@ -1,5 +1,15 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  CONTACT_ADDRESS_LINE,
+  CONTACT_ADDRESS_TITLE,
+  CONTACT_EMAIL,
+  CONTACT_MAP_EMBED_QUERY,
+  CONTACT_MAPS_URL,
+  CONTACT_PHONE_DISPLAY,
+  CONTACT_PHONE_E164,
+  OWNER_NAME,
+} from "../constants/contact";
 
 export default function Contact() {
   const navigate = useNavigate();
@@ -7,18 +17,17 @@ export default function Contact() {
   const contact = useMemo(
     () => ({
       brand: "Descko",
-      repName: "Yash Jhanwar",
-      phoneDisplay: "63778 02798",
-      phoneE164: "+916377802798",
+      repName: OWNER_NAME,
+      phoneDisplay: CONTACT_PHONE_DISPLAY,
+      phoneE164: CONTACT_PHONE_E164,
       hours: "10AM – 6PM",
-      email: "hello@descko.in",
-      addressTitle: "Bhilwara Furniture House",
-      addressLine:
-        "Near Sitaram Ji Ki Bawri, Bhilwara, 311001 – Rajasthan",
+      email: CONTACT_EMAIL,
+      addressTitle: CONTACT_ADDRESS_TITLE,
+      addressLine: CONTACT_ADDRESS_LINE,
       instagram: "descko.in",
-      whatsappE164: "+916377802798",
-      mapQuery:
-        "Bhilwara Furniture House Near Sitaram Ji Ki Bawri Bhilwara Rajasthan 311001",
+      whatsappE164: CONTACT_PHONE_E164,
+      mapsUrl: CONTACT_MAPS_URL,
+      mapEmbedQuery: CONTACT_MAP_EMBED_QUERY,
     }),
     []
   );
@@ -51,16 +60,22 @@ export default function Contact() {
               Get in touch
             </div>
             <div className="leading-tight">
-              <div className="text-4xl sm:text-5xl font-semibold" style={{ color: "var(--foreground)" }}>
+              <h1
+                className="text-4xl sm:text-5xl font-semibold"
+                style={{ color: "var(--foreground)" }}
+              >
                 {contact.brand}
-              </div>
-              <div className="text-4xl sm:text-5xl font-semibold" style={{ color: "var(--foreground-muted)" }}>
-                Concierge.
-              </div>
+              </h1>
+              <p
+                className="mt-2 text-xl sm:text-2xl font-medium leading-snug"
+                style={{ color: "var(--foreground-muted)" }}
+              >
+                Custom frames, magic pendants &amp; made-to-order gifts
+              </p>
             </div>
             <p className="mt-4 text-sm sm:text-base max-w-md text-muted">
-              Experience seamless support tailored to your editorial lifestyle. We’re here to assist with
-              orders, inquiries, and aesthetic consultations.
+              Need help with a custom frame, magic jewellery, design approval on WhatsApp, or an order?
+              Call, message, or email — we reply during working hours.
             </p>
 
             <div className="mt-6 flex flex-col sm:flex-row gap-3 sm:gap-4">
@@ -134,9 +149,15 @@ export default function Contact() {
                 <div className="text-xs tracking-widest uppercase mb-2" style={{ color: "var(--foreground-muted)" }}>
                   Physical address
                 </div>
-                <div className="text-sm sm:text-base font-semibold" style={{ color: "var(--foreground)" }}>
+                <a
+                  href={contact.mapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm sm:text-base font-semibold hover:underline block"
+                  style={{ color: "var(--foreground)" }}
+                >
                   {contact.addressTitle}, {contact.addressLine}
-                </div>
+                </a>
               </div>
 
               <div className="card-soft p-5 sm:p-6 sm:col-span-2 overflow-hidden">
@@ -189,7 +210,7 @@ export default function Contact() {
             <div className="h-[240px] sm:h-[320px] lg:h-[380px]" style={{ backgroundColor: "var(--muted)" }}>
               <iframe
                 title="Descko Showroom Map"
-                src={`https://www.google.com/maps?q=${encodeURIComponent(contact.mapQuery)}&output=embed`}
+                src={`https://www.google.com/maps?q=${encodeURIComponent(contact.mapEmbedQuery)}&output=embed`}
                 width="100%"
                 height="100%"
                 style={{ border: 0 }}
@@ -213,7 +234,7 @@ export default function Contact() {
 
           <div className="mt-4 flex flex-col sm:flex-row gap-3">
             <a
-              href={`https://maps.google.com/?q=${encodeURIComponent(contact.mapQuery)}`}
+              href={contact.mapsUrl}
               target="_blank"
               rel="noreferrer"
               className="px-5 py-3 rounded-xl font-semibold text-center border bg-card hover:shadow-sm active:scale-[0.99]"
