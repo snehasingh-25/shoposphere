@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useMemo } from "react";
-import { useSearchParams, useParams, useNavigate } from "react-router-dom";
+import { useSearchParams, useParams, useNavigate, useLocation } from "react-router-dom";
+import { shuffleArray } from "../utils/shuffle";
 import { API } from "../api";
 import ProductCard, { ProductCardSkeleton } from "../components/ProductCard";
 import { isCustomizeYourOwnFrameProduct } from "../utils/customFrameProduct";
@@ -87,6 +88,7 @@ export default function AnimeFrames() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { categorySlug, subSlug } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [products, setProducts] = useState([]);
   const [banners, setBanners] = useState([]);
   const [selectedSeries, setSelectedSeries] = useState("All Series");
@@ -215,7 +217,7 @@ export default function AnimeFrames() {
     document.title = "Frames | Descko";
     fetch(`${API}/anime-frames`)
       .then((res) => res.json())
-      .then((data) => setProducts(Array.isArray(data) ? data : []))
+      .then((data) => setProducts(shuffleArray(Array.isArray(data) ? data : [])))
       .catch((err) => {
         console.error("Failed to load frames:", err);
         setProducts([]);
@@ -226,6 +228,10 @@ export default function AnimeFrames() {
       document.title = "Descko | Premium Gifts & Merchandise";
     };
   }, []);
+
+  useEffect(() => {
+    setProducts((prev) => (prev.length > 1 ? shuffleArray(prev) : prev));
+  }, [location.key]);
 
   const bannerCategorySlug = categorySlug || FRAMES_LANDING_CATEGORY_SLUG;
 

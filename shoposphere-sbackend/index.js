@@ -36,7 +36,7 @@ import reviewRoutes from "./routes/reviews.js";
 import deliveryRoutes from "./routes/delivery.js";
 import animeFrameBundleRoutes from "./routes/anime-frame-bundles.js";
 import animeCategoryRoutes from "./routes/anime-categories.js";
-import animeFrameDesignRoutes, { ensureDefaultAnimeFrameDesigns } from "./routes/anime-frame-designs.js";
+import animeFrameDesignRoutes from "./routes/anime-frame-designs.js";
 import animeFramesRoutes from "./routes/anime-frames.js";
 import cache from "./utils/cache.js";
 import { ensureAdminUser } from "./utils/ensureAdminUser.js";
@@ -301,7 +301,6 @@ try {
     console.log("=== Ready to accept requests ===");
     await ensureAdminUser();
     await ensureCustomAnimeFrame();
-    await ensureDefaultAnimeFrameDesigns();
   });
 
   server.on("error", (error) => {

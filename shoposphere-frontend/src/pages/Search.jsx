@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useLocation } from "react-router-dom";
 import { API } from "../api";
 import { shuffleArray } from "../utils/shuffle";
 import ProductCard from "../components/ProductCard";
 
 export default function Search() {
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get("q") || "";
   const categoryFilter = searchParams.get("category") || "";
@@ -71,7 +72,7 @@ export default function Search() {
     };
 
     performSearch();
-  }, [query, categoryFilter, allProducts]);
+  }, [query, categoryFilter, allProducts, location.key]);
 
   const handleCategoryChange = (e) => {
     const newCategory = e.target.value;

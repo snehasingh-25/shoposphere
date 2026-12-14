@@ -35,7 +35,7 @@ export const DEFAULT_FRAME_DESIGNS = [
 ];
 
 /**
- * Ensures default frame designs exist in the database.
+ * Optional one-time seed (do NOT call on server startup). Run from a script if you want starter designs.
  */
 export async function ensureDefaultAnimeFrameDesigns() {
   try {

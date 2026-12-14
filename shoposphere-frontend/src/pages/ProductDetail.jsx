@@ -44,7 +44,9 @@ import {
   getProductHardprintVideoSrc,
 } from "../constants/hardprintVideo";
 import HangFrameVideo from "../components/HangFrameVideo";
+import ProductGalleryCarousel from "../components/ProductGalleryCarousel";
 import { categoryDisplayName } from "../utils/categoryDisplayName";
+import { shuffleArray } from "../utils/shuffle";
 
 const INSTAGRAM_GLYPH_PATH =
   "M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z";
@@ -304,9 +306,6 @@ export default function ProductDetail() {
   const hardprintPrefetch =
     Boolean(product?.showHardprintVideo) &&
     (hardprintAccordionOpen || (activeMedia?.type === "video" && activeMedia?.isHardprint));
-  const activeImageUrl = activeMedia?.type === "image" ? activeMedia.url : null;
-  const activeImageMeta = activeMedia?.type === "image" ? activeMedia.meta : null;
-  const activeInstagramUrl = activeMedia?.type === "instagram" ? activeMedia.url : null;
   const customizationSettings = product?.customizationSettings?.enabled ? product.customizationSettings : null;
 
   const frameCustomizationModal = useMemo(() => {
@@ -383,7 +382,8 @@ export default function ProductDetail() {
         fetch(`${API}/recommendations/${data.id}?limit=10`, { signal: ac.signal })
           .then((res) => res.json())
           .then((products) => {
-            setRecommendedProducts(Array.isArray(products) ? products : []);
+            const list = Array.isArray(products) ? products : [];
+            setRecommendedProducts(shuffleArray(list));
             setLoadingRecommendations(false);
           })
           .catch((error) => {
@@ -397,8 +397,10 @@ export default function ProductDetail() {
           fetch(`${API}/products?category=${firstCategory.slug}&limit=10`, { signal: ac.signal })
             .then((res) => res.json())
             .then((products) => {
-              const similar = Array.isArray(products) ? products.filter((p) => p.id !== Number(id)) : [];
-              setSimilarProducts(similar);
+              const similar = Array.isArray(products)
+                ? products.filter((p) => p.id !== Number(id))
+                : [];
+              setSimilarProducts(shuffleArray(similar));
             })
             .catch((error) => {
               if (error?.name === "AbortError") return;
@@ -860,15 +862,6 @@ export default function ProductDetail() {
     );
   }
 
-  const isPortraitHangVideo = activeMedia?.type === "video" && Boolean(activeMedia?.isHardprint);
-  const mainAspectPadding = activeMedia?.type === "instagram"
-    ? "125%"
-    : isPortraitHangVideo
-    ? null
-    : activeMedia?.type === "video"
-    ? "56.25%"
-    : "100%";
-
   return (
     <>
       <div className="min-h-screen pd-editorial bg-[#f9f9fb] text-[#1a1c1d]">
@@ -926,79 +919,15 @@ export default function ProductDetail() {
                   ) : null}
 
                   <div className="order-1 md:order-2 flex-1 min-w-0">
-                    <div className="relative rounded-2xl overflow-hidden bg-[#f3f3f5] editorial-pdp-shadow border border-black/6">
-                      <div
-                        className={
-                          isPortraitHangVideo
-                            ? "relative w-full max-w-[min(100%,22rem)] mx-auto aspect-[9/16]"
-                            : "relative w-full"
-                        }
-                        style={mainAspectPadding ? { paddingBottom: mainAspectPadding } : undefined}
-                      >
-                        {activeMedia?.type === "instagram" ? (
-                          <div
-                            className="absolute inset-0 w-full h-full overflow-auto bg-gray-50 flex items-center justify-center p-4"
-                            dangerouslySetInnerHTML={{
-                              __html: `
-                              <blockquote 
-                                class="instagram-media" 
-                                data-instgrm-permalink="${activeInstagramUrl}/?utm_source=ig_embed&utm_campaign=loading" 
-                                data-instgrm-version="14"
-                                style="
-                                  background:#FFF; 
-                                  border:0; 
-                                  border-radius:3px; 
-                                  box-shadow:0 0 1px 0 rgba(0,0,0,0.5),0 1px 10px 0 rgba(0,0,0,0.15); 
-                                  margin: 1px auto; 
-                                  max-width:540px; 
-                                  min-width:326px; 
-                                  padding:0; 
-                                  width:99.375%;
-                                "
-                              ></blockquote>
-                            `,
-                            }}
-                          />
-                        ) : activeMedia?.type === "video" ? activeMedia.isHardprint ? (
-                          <HangFrameVideo
-                            videoRef={galleryVideoRef}
-                            src={activeMedia.url}
-                            prefetch={hardprintPrefetch}
-                            className="absolute inset-0 w-full h-full bg-black object-cover"
-                          />
-                        ) : (
-                          <video
-                            ref={galleryVideoRef}
-                            key={activeMedia.url}
-                            src={activeMedia.url}
-                            className="absolute inset-0 w-full h-full bg-black object-contain"
-                            controls
-                            autoPlay
-                            muted
-                            loop
-                            playsInline
-                            preload="auto"
-                          />
-                        ) : activeImageUrl ? (
-                          <img
-                            src={getImageSrc(activeImageMeta || activeImageUrl, "large")}
-                            srcSet={getImageSrcSet(activeImageMeta)}
-                            sizes={getImageSizes("gallery-main")}
-                            alt={product.name}
-                            className="absolute inset-0 w-full h-full object-cover"
-                            decoding="async"
-                            loading="eager"
-                            fetchpriority="high"
-                          />
-                        ) : (
-                          <div className="absolute inset-0 flex items-center justify-center bg-[#eee]">
-                            <img src="/descko-logo.png" alt="" className="h-12 w-auto object-contain opacity-40" />
-                          </div>
-                        )}
-
-                        <ProductBadges product={product} />
-                      </div>
-                    </div>
+                    <ProductGalleryCarousel
+                      media={media}
+                      activeIndex={activeMediaIndex}
+                      onActiveIndexChange={setActiveMediaIndex}
+                      productName={product.name}
+                      galleryVideoRef={galleryVideoRef}
+                      hardprintPrefetch={hardprintPrefetch}
+                      overlay={<ProductBadges product={product} />}
+                    />
 
                     {media.length > 1 ? (
                       <ProductMediaThumbnails

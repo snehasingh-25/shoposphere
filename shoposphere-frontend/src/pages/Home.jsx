@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { API } from "../api";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { MemoReelCarousel as ReelCarousel } from "../components/ReelCarousel";
 import HorizontalProductCarousel from "../components/HorizontalProductCarousel";
 import Categories from "../components/Categories";
@@ -42,6 +42,7 @@ function landingDisplayPrice(p) {
 
 export default function Home() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { addToCart } = useCart();
   const toast = useToast();
   const { recentIds } = useRecentlyViewed();
@@ -76,6 +77,7 @@ export default function Home() {
         }
         const cats = Array.isArray(data.categories) ? data.categories : [];
         setCategories(cats.filter((c) => !isHiddenShopCategory(c)));
+        setCategoryProducts({});
         const list = shuffleArray(Array.isArray(data.products) ? data.products : []).filter(
           (p) => !isCustomizeYourOwnFrameProduct(p)
         );
@@ -87,7 +89,7 @@ export default function Home() {
         setLoading((prev) => ({ ...prev, categories: false, products: false, reels: false }));
       });
     return () => ac.abort();
-  }, []);
+  }, [location.key]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -145,7 +147,7 @@ export default function Home() {
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
-          setCategoryProducts((prev) => ({ ...prev, [activeCat.slug]: data }));
+          setCategoryProducts((prev) => ({ ...prev, [activeCat.slug]: shuffleArray(data) }));
         }
       })
       .catch((err) => console.error("Error fetching category products:", err));

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearchParams, useNavigate } from "react-router-dom";
+import { useParams, useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { API } from "../api";
 import { shuffleArray } from "../utils/shuffle";
 import { Link } from "react-router-dom";
@@ -309,6 +309,7 @@ export default function CategoriesPage() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const trendingFilter = searchParams.get("trending") === "true";
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -460,12 +461,11 @@ export default function CategoriesPage() {
 
     setProducts([]);
     setLoading(false);
-  }, [selectedCategory, slug, trendingFilter]);
+  }, [selectedCategory, slug, trendingFilter, location.key]);
 
   const fetchCategoryProducts = async (categorySlug, trending = false) => {
     setLoading(true);
     try {
-      const sessionKey = `descko:catOrder:${categorySlug}:${trending ? "trending" : "all"}`;
       const params = new URLSearchParams();
       params.append("category", categorySlug);
       if (trending) {
@@ -478,35 +478,7 @@ export default function CategoriesPage() {
         ? (Array.isArray(data) ? data.filter(p => p.isTrending) : [])
         : (Array.isArray(data) ? data : []);
 
-      // Shuffle once per session for consistency (optional premium feel)
-      let nextList = filteredData;
-      try {
-        const stored = sessionStorage.getItem(sessionKey);
-        if (stored) {
-          const orderIds = JSON.parse(stored);
-          if (Array.isArray(orderIds) && orderIds.length) {
-            const byId = new Map(nextList.map((p) => [String(p.id), p]));
-            const ordered = [];
-            for (const id of orderIds) {
-              const hit = byId.get(String(id));
-              if (hit) {
-                ordered.push(hit);
-                byId.delete(String(id));
-              }
-            }
-            // append any new products not in stored order
-            ordered.push(...byId.values());
-            nextList = ordered;
-          }
-        } else {
-          nextList = shuffleArray(nextList);
-          sessionStorage.setItem(sessionKey, JSON.stringify(nextList.map((p) => p.id)));
-        }
-      } catch {
-        nextList = shuffleArray(nextList);
-      }
-
-      setProducts(nextList);
+      setProducts(shuffleArray(filteredData));
       setProductsFadeKey((k) => k + 1);
     } catch (error) {
       console.error("Error fetching products:", error);
@@ -518,7 +490,6 @@ export default function CategoriesPage() {
   const fetchAllProducts = async (trending = false) => {
     setLoading(true);
     try {
-      const sessionKey = `descko:catOrder:__all__:${trending ? "trending" : "all"}`;
       const params = new URLSearchParams();
       if (trending) {
         params.append("trending", "true");
@@ -531,34 +502,7 @@ export default function CategoriesPage() {
         ? (Array.isArray(data) ? data.filter(p => p.isTrending) : [])
         : (Array.isArray(data) ? data : []);
 
-      // Shuffle once per session for consistency (optional premium feel)
-      let nextList = filteredData;
-      try {
-        const stored = sessionStorage.getItem(sessionKey);
-        if (stored) {
-          const orderIds = JSON.parse(stored);
-          if (Array.isArray(orderIds) && orderIds.length) {
-            const byId = new Map(nextList.map((p) => [String(p.id), p]));
-            const ordered = [];
-            for (const id of orderIds) {
-              const hit = byId.get(String(id));
-              if (hit) {
-                ordered.push(hit);
-                byId.delete(String(id));
-              }
-            }
-            ordered.push(...byId.values());
-            nextList = ordered;
-          }
-        } else {
-          nextList = shuffleArray(nextList);
-          sessionStorage.setItem(sessionKey, JSON.stringify(nextList.map((p) => p.id)));
-        }
-      } catch {
-        nextList = shuffleArray(nextList);
-      }
-
-      setProducts(nextList);
+      setProducts(shuffleArray(filteredData));
       setProductsFadeKey((k) => k + 1);
     } catch (error) {
       console.error("Error fetching products:", error);

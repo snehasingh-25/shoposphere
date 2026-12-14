@@ -79,11 +79,33 @@ export function deriveFrameSizeVariants(product) {
   );
 }
 
+const FRAME_SIZE_SORT_ORDER = ["A4", "A3"];
+
+function sortFrameCustomizationSizes(list) {
+  return [...list].sort((a, b) => {
+    const ai = FRAME_SIZE_SORT_ORDER.indexOf(String(a.label || "").toUpperCase());
+    const bi = FRAME_SIZE_SORT_ORDER.indexOf(String(b.label || "").toUpperCase());
+    const aRank = ai === -1 ? 99 : ai;
+    const bRank = bi === -1 ? 99 : bi;
+    if (aRank !== bRank) return aRank - bRank;
+    return String(a.label).localeCompare(String(b.label));
+  });
+}
+
+/** Default selected size in customise modal: A4 when offered, else first available. */
+export function pickDefaultFrameSizeLabel(sizes = []) {
+  if (!Array.isArray(sizes) || sizes.length === 0) return "A4";
+  const a4 = sizes.find((s) => String(s.label || "").toUpperCase() === "A4");
+  return a4?.label || sizes[0].label || "A4";
+}
+
 /** A4 + A3 only for standard frame categories; empty when sizes are hidden (e.g. Magic Jewellery). */
 export function deriveFrameCustomizationSizes(product, { hideFrameSizes = false } = {}) {
   if (hideFrameSizes) return [];
-  const fromProduct = deriveFrameSizeVariants(product).filter((s) =>
-    FRAME_CUSTOMIZATION_SIZE_LABELS.includes(s.label)
+  const fromProduct = sortFrameCustomizationSizes(
+    deriveFrameSizeVariants(product).filter((s) =>
+      FRAME_CUSTOMIZATION_SIZE_LABELS.includes(String(s.label || "").toUpperCase())
+    )
   );
   if (fromProduct.length > 0) return fromProduct;
   return [

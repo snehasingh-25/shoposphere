@@ -8,6 +8,7 @@ import {
   deriveFrameCustomizationSizes,
   formatDeliveryEta,
   pickCustomizationCartVariant,
+  pickDefaultFrameSizeLabel,
 } from "../utils/frameCustomizationMessage";
 import { productBelongsToMagicJewellery } from "../utils/frameCategoryHero";
 import { normalizeCustomizationSettings } from "../utils/customization";
@@ -17,12 +18,6 @@ const ACCEPT = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
 const TEXT_MAX = 80;
 const WHATSAPP_MIN = 10;
 const WHATSAPP_MAX = 15;
-
-const DEFAULT_DESIGNS = [
-  { id: 1, name: "Standard Acrylic", priceOffset: 0, badge: "Classic", description: "Cast acrylic with polished edges." },
-  { id: 2, name: "Neon Glow", priceOffset: 450, badge: "Otaku Favorite", description: "USB neon backlight." },
-  { id: 3, name: "3D", priceOffset: 350, badge: "Trending", description: "Layered depth framing." },
-];
 
 function InfoHint({ title }) {
   return (
@@ -55,7 +50,7 @@ export default function ProductCustomizationModal({
   const fileInputRef = useRef(null);
   const replaceInputRef = useRef(null);
 
-  const [frameDesigns, setFrameDesigns] = useState(DEFAULT_DESIGNS);
+  const [frameDesigns, setFrameDesigns] = useState([]);
   const [selectedDesignId, setSelectedDesignId] = useState(null);
   const [sizeVariants, setSizeVariants] = useState([]);
   const [selectedSizeLabel, setSelectedSizeLabel] = useState("");
@@ -87,7 +82,9 @@ export default function ProductCustomizationModal({
     if (!open || !product) return;
     const sizes = deriveFrameCustomizationSizes(product, { hideFrameSizes });
     setSizeVariants(sizes);
-    setSelectedSizeLabel(sizes[0]?.label || (hideFrameSizes ? "" : "A4"));
+    setSelectedSizeLabel(
+      hideFrameSizes ? "" : pickDefaultFrameSizeLabel(sizes)
+    );
     setQuantity(1);
     setUploadedImageUrl("");
     setLocalPreviewUrl("");
@@ -106,17 +103,13 @@ export default function ProductCustomizationModal({
     fetch(`${API}/anime-frame-designs`)
       .then((r) => r.json())
       .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setFrameDesigns(data);
-          setSelectedDesignId(data[0].id);
-        } else {
-          setFrameDesigns(DEFAULT_DESIGNS);
-          setSelectedDesignId(DEFAULT_DESIGNS[0].id);
-        }
+        const list = Array.isArray(data) ? data : [];
+        setFrameDesigns(list);
+        setSelectedDesignId(list[0]?.id ?? null);
       })
       .catch(() => {
-        setFrameDesigns(DEFAULT_DESIGNS);
-        setSelectedDesignId(DEFAULT_DESIGNS[0].id);
+        setFrameDesigns([]);
+        setSelectedDesignId(null);
       });
   }, [open, product, hideFrameSizes]);
 
@@ -153,7 +146,13 @@ export default function ProductCustomizationModal({
     } else if (!uploadedImageUrl && localPreviewUrl) {
       next.photo = "Please wait for the upload to finish.";
     }
-    if (showFrameDesignPicker && !selectedDesignId) next.design = "Select a frame design.";
+    if (showFrameDesignPicker) {
+      if (frameDesigns.length === 0) {
+        next.design = "No frame designs are configured yet. Add designs in admin.";
+      } else if (!selectedDesignId) {
+        next.design = "Select a frame design.";
+      }
+    }
     if (!hideFrameSizes && !selectedSize?.label) next.size = "Select a frame size.";
     if (hideFrameSizes && !cartVariant?.id) {
       next.size = "This product is not set up for checkout. Contact support.";
@@ -417,6 +416,11 @@ export default function ProductCustomizationModal({
                     <span className="text-sm font-bold text-neutral-900">Frame design</span>
                     <InfoHint title="Design style may add to the base price." />
                   </div>
+                  {frameDesigns.length === 0 ? (
+                    <p className="text-xs text-neutral-600">
+                      No frame designs yet. Create them under Admin → Anime frame designs.
+                    </p>
+                  ) : null}
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Frame design">
                     {frameDesigns.map((d) => {
                       const selected = selectedDesignId === d.id;
