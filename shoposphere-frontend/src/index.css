@@ -437,6 +437,16 @@ a, button, input, textarea, select {
   color: #fafafa !important;
 }
 
+/* Product grid on Glow in Dark category */
+.frames-glow-dark-products h3,
+.frames-glow-dark-products a[href*="/product/"] {
+  color: #ffffff !important;
+}
+
+.frames-glow-dark-products a[href*="/product/"]:hover h3 {
+  color: #f4f4f5 !important;
+}
+
 .frames-glow-dark-reviews .text-slate-600,
 .frames-glow-dark-reviews .text-slate-500 {
   color: #d4d4d8 !important;

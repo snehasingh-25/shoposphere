@@ -1,4 +1,5 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { isGlowDarkFramesRoute } from "../utils/glowDarkTheme";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 import { memo, useMemo, useState } from "react";
@@ -14,6 +15,8 @@ function ProductCard({
   onDarkBg = false,
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const darkCard = onDarkBg || isGlowDarkFramesRoute(location.pathname);
   const { addToCart } = useCart();
   const { isInWishlist, toggleWishlist, togglingId } = useWishlist();
   const toast = useToast();
@@ -272,14 +275,15 @@ function ProductCard({
             : "px-[0.9rem] pt-[0.65rem] pb-[0.75rem]"
         }
       >
-        <Link to={`/product/${product.id}`}>
+        <Link
+          to={`/product/${product.id}`}
+          className={darkCard ? "text-white hover:text-zinc-100" : "text-slate-900 hover:text-black"}
+        >
           <h3
             className={`font-medium tracking-tight transition-colors truncate ${
-              onDarkBg
-                ? "text-white group-hover:text-zinc-100"
-                : "text-slate-900 group-hover:text-black"
+              darkCard ? "text-white group-hover:text-zinc-100" : "text-slate-900 group-hover:text-black"
             } ${compact ? "text-[0.7875rem]" : "text-[13.5px] leading-[1.35rem]"}`}
-            style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+            style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: darkCard ? "#ffffff" : undefined }}
           >
             {product?.name}
           </h3>
@@ -289,7 +293,7 @@ function ProductCard({
           <div className={`mt-1 flex items-center gap-1.5 min-w-0 ${compact ? "gap-1" : ""}`}>
             <StarRating value={averageRating} readonly size="sm" />
             <span
-              className={`shrink-0 ${onDarkBg ? "text-zinc-400" : "text-slate-500"} ${compact ? "text-[9px]" : "text-[10px]"}`}
+              className={`shrink-0 ${darkCard ? "text-zinc-400" : "text-slate-500"} ${compact ? "text-[9px]" : "text-[10px]"}`}
             >
               {averageRating.toFixed(1)} ({totalReviews})
             </span>
@@ -300,14 +304,14 @@ function ProductCard({
           <div className={`mt-[0.35rem] ${compact ? "text-[0.7875rem]" : "text-[0.9rem]"}`}>
             <div className="flex flex-wrap items-center gap-[0.225rem]">
               <span
-                className={`font-bold text-[1.0125rem] ${onDarkBg ? "text-white" : "text-slate-900"}`}
+                className={`font-bold text-[1.0125rem] ${darkCard ? "text-white" : "text-slate-900"}`}
               >
                 ₹{Number(displayPrice).toLocaleString("en-IN")}
               </span>
               {displayMrp != null && displayMrp > displayPrice && (
                 <>
                   <span
-                    className={`text-[0.7875rem] line-through ${onDarkBg ? "text-zinc-500" : "text-slate-400"}`}
+                    className={`text-[0.7875rem] line-through ${darkCard ? "text-zinc-500" : "text-slate-400"}`}
                   >
                     ₹{Number(displayMrp).toLocaleString("en-IN")}
                   </span>
