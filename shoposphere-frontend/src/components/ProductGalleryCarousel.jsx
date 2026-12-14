@@ -6,27 +6,11 @@ import { initializeInstagramEmbeds } from "../utils/instagramEmbed";
 const SWIPE_THRESHOLD_PX = 36;
 const TRANSITION_MS = 260;
 
-function slideAspectStyle(item) {
-  if (!item) return { paddingBottom: "100%" };
-  if (item.type === "instagram") return { paddingBottom: "125%" };
-  if (item.type === "video" && item.isHardprint) return null;
-  if (item.type === "video") return { paddingBottom: "56.25%" };
-  return { paddingBottom: "100%" };
-}
-
-function slideFrameClass(item) {
-  if (item?.type === "video" && item.isHardprint) {
-    return "relative w-full max-w-[min(100%,22rem)] mx-auto aspect-[9/16]";
-  }
-  return "relative w-full";
-}
-
 function GallerySlideContent({
   item,
   productName,
   isActive,
   galleryVideoRef,
-  hardprintPrefetch,
   instagramUrl,
 }) {
   if (!item) {
@@ -71,12 +55,15 @@ function GallerySlideContent({
   if (item.type === "video") {
     if (item.isHardprint) {
       return (
-        <HangFrameVideo
-          videoRef={isActive ? galleryVideoRef : undefined}
-          src={item.url}
-          prefetch={hardprintPrefetch && isActive}
-          className="absolute inset-0 w-full h-full bg-black object-cover"
-        />
+        <div className="absolute inset-0 flex items-center justify-center bg-black">
+          <HangFrameVideo
+            videoRef={isActive ? galleryVideoRef : undefined}
+            src={item.url}
+            prefetch={isActive}
+            autoPlayMuted={isActive}
+            className="h-full w-auto max-h-full max-w-full aspect-[9/16] bg-black"
+          />
+        </div>
       );
     }
     return (
@@ -114,7 +101,6 @@ export default function ProductGalleryCarousel({
   onActiveIndexChange,
   productName,
   galleryVideoRef,
-  hardprintPrefetch,
   overlay = null,
 }) {
   const viewportRef = useRef(null);
@@ -193,6 +179,7 @@ export default function ProductGalleryCarousel({
 
   const onPointerDown = (e) => {
     if (media.length <= 1 || e.button > 0) return;
+    if (e.target.closest("button, video, a, input, textarea, label")) return;
     dragRef.current = {
       active: true,
       pointerId: e.pointerId,
@@ -246,13 +233,10 @@ export default function ProductGalleryCarousel({
 
   if (!media.length) return null;
 
-  const activeItem = media[activeIndex] || media[0];
-  const outerFrameClass = slideFrameClass(activeItem);
-  const outerAspect = slideAspectStyle(activeItem);
+  const slideWidthPercent = 100 / media.length;
 
   return (
     <div
-      ref={viewportRef}
       className="relative rounded-2xl overflow-hidden bg-[#f3f3f5] editorial-pdp-shadow border border-black/6 touch-pan-y select-none"
       style={{ touchAction: "pan-y" }}
       role="region"
@@ -269,31 +253,31 @@ export default function ProductGalleryCarousel({
         }
       }}
     >
-      <div className={outerFrameClass} style={outerAspect || undefined}>
+      <div ref={viewportRef} className="relative w-full aspect-square">
         <div
           ref={trackRef}
-          className="absolute inset-0 flex will-change-transform"
+          className="absolute inset-0 flex h-full will-change-transform"
           style={{ width: `${media.length * 100}%` }}
         >
           {media.map((item, i) => {
             const near = Math.abs(i - activeIndex) <= 1;
+            const mountSlide = item.type === "image" || item.isHardprint || near;
             return (
               <div
                 key={`${item.type}-${item.url}-${i}`}
                 className="relative h-full shrink-0"
-                style={{ width: `${100 / media.length}%` }}
+                style={{ width: `${slideWidthPercent}%` }}
                 aria-hidden={i !== activeIndex}
               >
-                {(item.type === "image" || near) && (
+                {mountSlide ? (
                   <GallerySlideContent
                     item={item}
                     productName={productName}
                     isActive={i === activeIndex}
                     galleryVideoRef={galleryVideoRef}
-                    hardprintPrefetch={hardprintPrefetch}
                     instagramUrl={item.type === "instagram" ? item.url : null}
                   />
-                )}
+                ) : null}
               </div>
             );
           })}

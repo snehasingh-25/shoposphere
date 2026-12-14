@@ -297,7 +297,7 @@ export default function ProductDetail() {
     const instaItems = instagramEmbeds.map((embed) => ({ type: "instagram", url: embed.url, meta: null }));
     const hardprintPath = product?.showHardprintVideo ? getProductHardprintVideoPath(product) : null;
     const hardprintItems = hardprintPath
-      ? [{ type: "video", url: hardprintPath, meta: null, isHardprint: true }]
+      ? [{ type: "video", url: getProductHardprintVideoSrc(product), meta: null, isHardprint: true }]
       : [];
     return [...imgItems, ...vidItems, ...instaItems, ...hardprintItems];
   }, [selectedColorImages, videos, instagramEmbeds, imagesMeta, product?.showHardprintVideo, product?.hardprintVideoUrl]);
@@ -925,7 +925,6 @@ export default function ProductDetail() {
                       onActiveIndexChange={setActiveMediaIndex}
                       productName={product.name}
                       galleryVideoRef={galleryVideoRef}
-                      hardprintPrefetch={hardprintPrefetch}
                       overlay={<ProductBadges product={product} />}
                     />
 

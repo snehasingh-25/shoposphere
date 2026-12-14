@@ -22,7 +22,13 @@ function VideoLoadError({ sampleSrc, className = "" }) {
  * @param {string} src — hang tutorial path or URL
  * @param {boolean} [prefetch=false] — load buffer early (accordion open / active gallery slide)
  */
-export default function HangFrameVideo({ videoRef, className = "", src, prefetch = false }) {
+export default function HangFrameVideo({
+  videoRef,
+  className = "",
+  src,
+  prefetch = false,
+  autoPlayMuted = false,
+}) {
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const internalRef = useRef(null);
@@ -45,6 +51,21 @@ export default function HangFrameVideo({ videoRef, className = "", src, prefetch
     el.preload = "auto";
     el.load();
   }, [prefetch, resolved]);
+
+  useEffect(() => {
+    if (!autoPlayMuted || !prefetch) return;
+    const el = internalRef.current;
+    if (!el) return;
+    el.muted = true;
+    const tryPlay = () => {
+      el.play()
+        .then(() => setPlaying(true))
+        .catch(() => {});
+    };
+    if (el.readyState >= 2) tryPlay();
+    else el.addEventListener("loadeddata", tryPlay, { once: true });
+    return () => el.removeEventListener("loadeddata", tryPlay);
+  }, [autoPlayMuted, prefetch, resolved]);
 
   const startPlayback = useCallback(() => {
     const el = internalRef.current;
@@ -71,6 +92,7 @@ export default function HangFrameVideo({ videoRef, className = "", src, prefetch
       className={isAbsoluteFill ? className : "absolute inset-0 h-full w-full object-cover bg-black"}
       controls={playing}
       playsInline
+      muted={autoPlayMuted || undefined}
       preload={prefetch ? "auto" : "metadata"}
       onPlay={() => setPlaying(true)}
       onError={() => setFailed(true)}
