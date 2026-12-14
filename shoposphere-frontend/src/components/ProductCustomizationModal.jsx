@@ -10,6 +10,7 @@ import {
   pickCustomizationCartVariant,
 } from "../utils/frameCustomizationMessage";
 import { productBelongsToMagicJewellery } from "../utils/frameCategoryHero";
+import { normalizeCustomizationSettings } from "../utils/customization";
 import { optimizeCloudinaryUrl } from "../utils/imageUrl";
 
 const ACCEPT = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
@@ -69,6 +70,11 @@ export default function ProductCustomizationModal({
 
   const hideFrameSizes = useMemo(() => productBelongsToMagicJewellery(product), [product]);
 
+  const showFrameDesignPicker = useMemo(() => {
+    const settings = normalizeCustomizationSettings(product?.customizationSettings);
+    return Boolean(settings?.showFrameDesign);
+  }, [product?.customizationSettings]);
+
   useEffect(() => {
     if (!open) return;
     document.body.style.overflow = "hidden";
@@ -88,6 +94,14 @@ export default function ProductCustomizationModal({
     setCustomText("");
     setWhatsapp("");
     setErrors({});
+
+    const settings = normalizeCustomizationSettings(product?.customizationSettings);
+    const loadDesigns = Boolean(settings?.showFrameDesign);
+    if (!loadDesigns) {
+      setFrameDesigns([]);
+      setSelectedDesignId(null);
+      return;
+    }
 
     fetch(`${API}/anime-frame-designs`)
       .then((r) => r.json())
@@ -123,9 +137,10 @@ export default function ProductCustomizationModal({
 
   const unitPrice = useMemo(() => {
     const base = Number(cartVariant?.price || product?.price || 0);
-    const offset = Number(selectedDesign?.priceOffset || 0);
+    const offset =
+      showFrameDesignPicker && selectedDesign ? Number(selectedDesign.priceOffset || 0) : 0;
     return base + offset;
-  }, [cartVariant?.price, product?.price, selectedDesign?.priceOffset]);
+  }, [cartVariant?.price, product?.price, selectedDesign, showFrameDesignPicker]);
 
   const previewImageUrl = localPreviewUrl || uploadedImageUrl;
   const hasUploadedPhoto = Boolean(previewImageUrl);
@@ -138,7 +153,7 @@ export default function ProductCustomizationModal({
     } else if (!uploadedImageUrl && localPreviewUrl) {
       next.photo = "Please wait for the upload to finish.";
     }
-    if (!selectedDesignId) next.design = "Select a frame design.";
+    if (showFrameDesignPicker && !selectedDesignId) next.design = "Select a frame design.";
     if (!hideFrameSizes && !selectedSize?.label) next.size = "Select a frame size.";
     if (hideFrameSizes && !cartVariant?.id) {
       next.size = "This product is not set up for checkout. Contact support.";
@@ -206,8 +221,8 @@ export default function ProductCustomizationModal({
     try {
       const waDigits = whatsapp.replace(/\D/g, "");
       const customMessage = buildFrameCustomMessage({
-        designName: selectedDesign?.name,
-        designId: selectedDesign?.id,
+        designName: showFrameDesignPicker ? selectedDesign?.name : null,
+        designId: showFrameDesignPicker ? selectedDesign?.id : null,
         whatsapp: waDigits,
       });
       const ok = await addToCart(
@@ -303,9 +318,9 @@ export default function ProductCustomizationModal({
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <label htmlFor="custom-text" className="text-sm font-bold text-neutral-900">
-                    Type Your Text
+                    Type Your Text <span className="font-semibold text-neutral-500">(optional)</span>
                   </label>
-                  <InfoHint title="Optional text on your design (max 80 characters)." />
+                  <InfoHint title="Add a name or short message only if you want it on the design (max 80 characters)." />
                 </div>
                 <input
                   id="custom-text"
@@ -396,53 +411,54 @@ export default function ProductCustomizationModal({
                 <FieldError message={errors.size} />
               ) : null}
 
-              {/* Frame design (compact chips, side by side) */}
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-neutral-900">Frame design</span>
-                  <InfoHint title="Design style may add to the base price." />
-                </div>
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Frame design">
-                  {frameDesigns.map((d) => {
-                    const selected = selectedDesignId === d.id;
-                    const priceLabel =
-                      d.priceOffset > 0 ? `+₹${Number(d.priceOffset).toLocaleString("en-IN")}` : "Incl.";
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        title={d.description || d.name}
-                        onClick={() => setSelectedDesignId(d.id)}
-                        className={`inline-flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                          selected
-                            ? "border-neutral-900 bg-neutral-900 text-white"
-                            : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-500"
-                        }`}
-                      >
-                        <span
-                          className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${
-                            selected ? "border-white bg-white" : "border-neutral-400 bg-white"
+              {showFrameDesignPicker ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-neutral-900">Frame design</span>
+                    <InfoHint title="Design style may add to the base price." />
+                  </div>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Frame design">
+                    {frameDesigns.map((d) => {
+                      const selected = selectedDesignId === d.id;
+                      const priceLabel =
+                        d.priceOffset > 0 ? `+₹${Number(d.priceOffset).toLocaleString("en-IN")}` : "Incl.";
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          title={d.description || d.name}
+                          onClick={() => setSelectedDesignId(d.id)}
+                          className={`inline-flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                            selected
+                              ? "border-neutral-900 bg-neutral-900 text-white"
+                              : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-500"
                           }`}
-                          aria-hidden
                         >
-                          {selected ? (
-                            <svg className="h-2.5 w-2.5 text-neutral-900" viewBox="0 0 12 12" fill="currentColor">
-                              <path d="M10.2 3.2 4.8 8.6 2 5.8l1-1 1.8 1.8 4.4-4.4 1 1z" />
-                            </svg>
-                          ) : null}
-                        </span>
-                        <span className="truncate">
-                          {d.name}{" "}
-                          <span className={selected ? "text-white/90" : "text-neutral-500"}>{priceLabel}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span
+                            className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${
+                              selected ? "border-white bg-white" : "border-neutral-400 bg-white"
+                            }`}
+                            aria-hidden
+                          >
+                            {selected ? (
+                              <svg className="h-2.5 w-2.5 text-neutral-900" viewBox="0 0 12 12" fill="currentColor">
+                                <path d="M10.2 3.2 4.8 8.6 2 5.8l1-1 1.8 1.8 4.4-4.4 1 1z" />
+                              </svg>
+                            ) : null}
+                          </span>
+                          <span className="truncate">
+                            {d.name}{" "}
+                            <span className={selected ? "text-white/90" : "text-neutral-500"}>{priceLabel}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <FieldError message={errors.design} />
                 </div>
-                <FieldError message={errors.design} />
-              </div>
+              ) : null}
           </div>
         </div>
 

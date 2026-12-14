@@ -10,6 +10,8 @@ const DEFAULT_CUSTOMIZATION_SETTINGS = {
   nameRequired: false,
   messageRequired: false,
   imageRequired: false,
+  /** Frame products: show Neon / 3D design picker in customize modal */
+  showFrameDesign: false,
 };
 
 function createDefaultCustomizationSettings() {
@@ -61,9 +63,13 @@ function normalizeCustomizationSettings(raw) {
     maxImageSizeMb: Math.min(Math.max(Number.parseInt(input.maxImageSizeMb, 10) || 5, 1), 50),
     namePlaceholder: String(input.namePlaceholder || DEFAULT_CUSTOMIZATION_SETTINGS.namePlaceholder).trim() || DEFAULT_CUSTOMIZATION_SETTINGS.namePlaceholder,
     messagePlaceholder: String(input.messagePlaceholder || DEFAULT_CUSTOMIZATION_SETTINGS.messagePlaceholder).trim() || DEFAULT_CUSTOMIZATION_SETTINGS.messagePlaceholder,
-    nameRequired: Boolean(input.nameRequired),
+    nameRequired: false,
     messageRequired: Boolean(input.messageRequired),
     imageRequired: Boolean(input.imageRequired),
+    showFrameDesign:
+      input.showFrameDesign === undefined
+        ? true
+        : Boolean(input.showFrameDesign),
   };
 }
 

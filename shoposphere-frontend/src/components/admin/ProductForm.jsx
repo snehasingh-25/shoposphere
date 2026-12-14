@@ -1540,29 +1540,59 @@ export default function ProductForm({ product, categories, animeCategories = [],
               <h3 className="text-sm font-bold text-neutral-900">Customization Settings</h3>
               <p className="text-xs mt-1 text-neutral-600">
                 {isFrameFlow
-                  ? "When enabled, shoppers see Customize now and can upload photos, pick design/size, and add to cart."
+                  ? "When enabled, shoppers see Customize now (photo, size, WhatsApp). Tick Frame design options to show Neon / 3D picks."
                   : "Control the customization inputs shown to shoppers on the product page."}
               </p>
             </div>
-            <label className="flex items-center gap-2 rounded-full border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold text-neutral-800">
-              <input
-                type="checkbox"
-                checked={Boolean(formData.customizationSettings?.enabled)}
-                onChange={(e) => {
-                  const enabled = e.target.checked;
-                  setFormData((prev) => ({
-                    ...prev,
-                    isCustomizable: enabled,
-                    customizationSettings: {
-                      ...(prev.customizationSettings || emptyCustomizationSettings()),
-                      enabled,
-                    },
-                  }));
-                }}
-                className="h-4 w-4 rounded border-neutral-300 text-black focus:ring-black/20"
-              />
-              Enable customization
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 rounded-full border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold text-neutral-800">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.customizationSettings?.enabled)}
+                  onChange={(e) => {
+                    const enabled = e.target.checked;
+                    setFormData((prev) => ({
+                      ...prev,
+                      isCustomizable: enabled,
+                      customizationSettings: {
+                        ...(prev.customizationSettings || emptyCustomizationSettings()),
+                        enabled,
+                        ...(enabled
+                          ? {}
+                          : { showFrameDesign: false }),
+                      },
+                    }));
+                  }}
+                  className="h-4 w-4 rounded border-neutral-300 text-black focus:ring-black/20"
+                />
+                Enable customization
+              </label>
+              {isFrameFlow ? (
+                <label
+                  className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-semibold ${
+                    formData.customizationSettings?.enabled
+                      ? "border-neutral-200 bg-white text-neutral-800"
+                      : "border-neutral-100 bg-neutral-50 text-neutral-400"
+                  }`}
+                  title={
+                    formData.customizationSettings?.enabled
+                      ? "Shoppers can pick Neon Glow, 3D, etc."
+                      : "Turn on customization first"
+                  }
+                >
+                  <input
+                    type="checkbox"
+                    disabled={!formData.customizationSettings?.enabled}
+                    checked={Boolean(formData.customizationSettings?.showFrameDesign)}
+                    onChange={(e) =>
+                      updateCustomizationSettings(setFormData, { showFrameDesign: e.target.checked })
+                    }
+                    className="h-4 w-4 rounded border-neutral-300 text-black focus:ring-black/20 disabled:opacity-40"
+                  />
+                  Frame design options
+                </label>
+              ) : null}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1655,15 +1685,6 @@ export default function ProductForm({ product, categories, animeCategories = [],
           </div>
 
           <div className="flex flex-wrap gap-4">
-            <label className="flex items-center gap-2 text-sm font-medium text-neutral-800">
-              <input
-                type="checkbox"
-                checked={Boolean(formData.customizationSettings?.nameRequired)}
-                onChange={(e) => updateCustomizationSettings(setFormData, { nameRequired: e.target.checked })}
-                className="h-4 w-4 rounded border-neutral-300 text-black focus:ring-black/20"
-              />
-              Name Required
-            </label>
             <label className="flex items-center gap-2 text-sm font-medium text-neutral-800">
               <input
                 type="checkbox"

@@ -47,7 +47,8 @@ export default function CustomizationSection({
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-[#1a1c1d]">Personalize Your Order</p>
           <p className="mt-1 text-xs text-[#474747]">
-            {settings?.nameRequired ? "Name is required." : "Name is optional."} {settings?.messageRequired ? "Message is required." : "Message is optional."}
+            Name is optional — leave blank if you prefer.{" "}
+            {settings?.messageRequired ? "Message is required." : "Message is optional."}
           </p>
         </div>
         {onClearImages && imageUrls.length > 0 ? (
@@ -73,7 +74,7 @@ export default function CustomizationSection({
           disabled={disabled}
         />
         <div className="mt-1 flex items-center justify-between text-[11px] text-[#474747]">
-          <span>{settings?.nameRequired ? "Required" : "Optional"}</span>
+          <span>Optional</span>
           {nameRemaining != null ? <span>{nameRemaining} chars left</span> : <span>Unlimited</span>}
         </div>
         <FieldError message={errors.customName} />

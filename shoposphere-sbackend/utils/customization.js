@@ -12,6 +12,7 @@ const DEFAULT_CUSTOMIZATION_SETTINGS = {
   nameRequired: false,
   messageRequired: false,
   imageRequired: false,
+  showFrameDesign: false,
 };
 
 function clampInt(value, min, max, fallback) {
@@ -56,9 +57,13 @@ function normalizeCustomizationSettings(raw) {
     maxImageSizeMb: clampInt(input.maxImageSizeMb, 1, 50, DEFAULT_CUSTOMIZATION_SETTINGS.maxImageSizeMb),
     namePlaceholder: String(input.namePlaceholder || DEFAULT_CUSTOMIZATION_SETTINGS.namePlaceholder).trim() || DEFAULT_CUSTOMIZATION_SETTINGS.namePlaceholder,
     messagePlaceholder: String(input.messagePlaceholder || DEFAULT_CUSTOMIZATION_SETTINGS.messagePlaceholder).trim() || DEFAULT_CUSTOMIZATION_SETTINGS.messagePlaceholder,
-    nameRequired: Boolean(input.nameRequired),
+    nameRequired: false,
     messageRequired: Boolean(input.messageRequired),
     imageRequired: Boolean(input.imageRequired),
+    showFrameDesign:
+      input.showFrameDesign === undefined
+        ? true
+        : Boolean(input.showFrameDesign),
   };
 }
 

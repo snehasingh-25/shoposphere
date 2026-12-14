@@ -660,9 +660,6 @@ export default function ProductDetail() {
       return true;
     }
 
-    if (customizationSettings.nameRequired && !name) {
-      nextErrors.customName = "Name is required.";
-    }
     if (customizationSettings.maxNameChars && name.length > customizationSettings.maxNameChars) {
       nextErrors.customName = `Name must be ${customizationSettings.maxNameChars} characters or fewer.`;
     }

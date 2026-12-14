@@ -5,7 +5,7 @@ export default function BeforeAfterSlider({
   afterImage,
   productName = "Frame",
   beforeLabel = "Lights Off",
-  afterLabel = "LED Glow",
+  afterLabel = "Lights On",
   compact = false,
 }) {
   const [sliderPos, setSliderPos] = useState(50);
