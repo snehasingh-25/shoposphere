@@ -1,4 +1,5 @@
 import { DEFAULT_HARDPRINT_VIDEO_URL } from "../constants/hardprintVideo";
+import { buildImageOrderSubmitPayload, resolveGalleryOrder } from "./adminGalleryOrder";
 
 export const DEFAULT_FRAME_RETURN_EXCHANGE =
   "7-Day Safe Delivery & Replacement Guarantee. If your frame arrives damaged or with any acrylic flaw, we provide instant free replacement.";
@@ -67,6 +68,7 @@ export function buildAnimeFrameFormData({
   frameSizes,
   existingImages,
   newImageFiles,
+  galleryOrder,
   beforeFile,
   afterFile,
   beforePreviewUrl,
@@ -86,6 +88,10 @@ export function buildAnimeFrameFormData({
   if (formData.showHardprintVideo) {
     fd.append("hardprintVideoUrl", formData.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL);
   }
+  fd.append(
+    "showFrameSizeOptions",
+    formData.showFrameSizeOptions !== false ? "true" : "false"
+  );
   fd.append("description", (formData.description || "").trim());
   fd.append("returnExchangeInfo", (frameReturnExchangeInfo || "").trim());
 
@@ -95,8 +101,21 @@ export function buildAnimeFrameFormData({
     .filter(Boolean);
   fd.append("keywords", JSON.stringify(keywordsArr));
 
+  const order = resolveGalleryOrder(
+    galleryOrder,
+    existingImages || [],
+    newImageFiles || []
+  );
+  const { imageOrder, filesInOrder } = buildImageOrderSubmitPayload(
+    order,
+    existingImages || [],
+    newImageFiles || []
+  );
   fd.append("existingImages", JSON.stringify(existingImages || []));
-  newImageFiles.forEach((file) => fd.append("images", file));
+  if (imageOrder.length) {
+    fd.append("imageOrder", JSON.stringify(imageOrder));
+  }
+  filesInOrder.forEach((file) => fd.append("images", file));
 
   if (beforeFile) {
     fd.append("beforeImage", beforeFile);

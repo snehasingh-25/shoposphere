@@ -72,6 +72,12 @@ export default function AdminProductListRow({
             {product.isAnimeFrame && product.isActive === false ? (
               <span className="px-2 py-0.5 text-[10px] rounded-full font-bold bg-gray-200 text-gray-700">Hidden</span>
             ) : null}
+            {product._savePending ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] rounded-full font-bold bg-amber-100 text-amber-800">
+                <span className="inline-block w-2 h-2 border border-amber-700 border-t-transparent rounded-full animate-spin" />
+                Saving
+              </span>
+            ) : null}
           </div>
           <div className="text-xs line-clamp-2 sm:line-clamp-1" style={{ color: "oklch(50% .02 340)" }}>
             {product.description}

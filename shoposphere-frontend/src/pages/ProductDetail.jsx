@@ -234,6 +234,8 @@ export default function ProductDetail() {
     return false;
   }, [product]);
 
+  const showFrameSizesOnPdp = !isAnimeFrame || product?.showFrameSizeOptions !== false;
+
   const showIlluminationSlider = Boolean(product?.beforeImage && product?.afterImage);
 
   const colorOptions = useMemo(() => {
@@ -1126,7 +1128,7 @@ export default function ProductDetail() {
                     <AnimeBundleOffersWidget currentQuantity={quantity} />
                   )}
 
-                  <div className="bg-[#f3f3f5] p-6 sm:p-8 rounded-xl border border-black/8 editorial-pdp-shadow space-y-6">
+                  <div className="bg-[#f3f3f5] p-4 sm:p-5 rounded-xl border border-black/8 editorial-pdp-shadow space-y-4">
                     <div>
                       <p className="text-xs font-bold uppercase tracking-widest text-[#1a1c1d] mb-3">Quantity</p>
                       <QuantityStepper

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createProductSaveHandler } from "../../utils/adminOptimisticProductSave";
 import { Link, useSearchParams } from "react-router-dom";
 import { API } from "../../api";
 import { useToast } from "../../context/ToastContext";
@@ -41,6 +42,7 @@ export default function AdminSearchResultsPage() {
   const [editingProduct, setEditingProduct] = useState(null);
   const [editingCategory, setEditingCategory] = useState(null);
   const [blockedDeleteCategory, setBlockedDeleteCategory] = useState(null);
+  const optimisticSnapshotsRef = useRef(new Map());
 
   const loadData = async () => {
     setLoading(true);
@@ -136,10 +138,16 @@ export default function AdminSearchResultsPage() {
     }
   };
 
-  const handleProductSave = () => {
-    setEditingProduct(null);
-    loadData();
-  };
+  const handleProductSave = createProductSaveHandler({
+    setProducts,
+    snapshotsRef: optimisticSnapshotsRef,
+    toast,
+    onCloseEdit: () => {
+      setEditingProduct(null);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    loadData,
+  });
 
   const handleCategorySave = () => {
     setEditingCategory(null);
@@ -149,7 +157,7 @@ export default function AdminSearchResultsPage() {
   const queryOk = q.trim().length >= 2;
 
   return (
-    <div className="px-2 sm:px-4 lg:px-6 py-6">
+    <div className="px-2 sm:px-4 lg:px-6 py-4 sm:py-5">
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Link
@@ -173,8 +181,20 @@ export default function AdminSearchResultsPage() {
           key={q || "_empty"}
           initialQuery={q}
           preserveQueryOnDismiss
-          onSelectProduct={(p) => {
+          onSelectProduct={async (p) => {
             setEditingCategory(null);
+            if (p?.id) {
+              try {
+                const res = await fetch(`${API}/products/${p.id}`, { credentials: "include" });
+                if (res.ok) {
+                  setEditingProduct(await res.json());
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                  return;
+                }
+              } catch {
+                /* fall through */
+              }
+            }
             setEditingProduct(p);
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
@@ -189,6 +209,7 @@ export default function AdminSearchResultsPage() {
       {editingProduct !== null && (
         <div className="mb-6">
           <ProductForm
+            key={editingProduct?.id ?? "create"}
             product={editingProduct}
             categories={categories}
             onSave={handleProductSave}
@@ -242,7 +263,24 @@ export default function AdminSearchResultsPage() {
                   <AdminProductListRow
                     key={product.id}
                     product={product}
-                    onEdit={setEditingProduct}
+                    onEdit={async (p) => {
+                      if (p?.id) {
+                        try {
+                          const res = await fetch(`${API}/products/${p.id}`, {
+                            credentials: "include",
+                          });
+                          if (res.ok) {
+                            setEditingProduct(await res.json());
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                            return;
+                          }
+                        } catch {
+                          /* fall through */
+                        }
+                      }
+                      setEditingProduct(p);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
                     onDuplicate={() => setEditingProduct(cloneProductForDuplicate(product))}
                     onDelete={handleDeleteProduct}
                     showKeywordTags

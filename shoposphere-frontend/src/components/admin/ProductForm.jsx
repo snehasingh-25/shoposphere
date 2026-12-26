@@ -8,6 +8,16 @@ import { PRODUCT_HIGHLIGHT_FIELDS } from "../../utils/productDetailHelpers";
 import { DEFAULT_CUSTOMIZATION_SETTINGS, createDefaultCustomizationSettings, normalizeCustomizationSettings } from "../../utils/customization";
 import { DEFAULT_HARDPRINT_VIDEO_URL, HARDPRINT_VIDEO_OPTIONS } from "../../constants/hardprintVideo";
 import AdminFrameProductFields from "./AdminFrameProductFields";
+import AdminSortableImageGallery from "./AdminSortableImageGallery";
+import {
+  appendFilesToGalleryOrder,
+  buildGalleryOrder,
+  buildImageOrderSubmitPayload,
+  materializeGalleryOrder,
+  reorderImagePreviews,
+  resolveGalleryOrder,
+} from "../../utils/adminGalleryOrder";
+import { buildOptimisticFrameProduct, buildOptimisticShopProduct } from "../../utils/adminOptimisticProduct";
 import {
   buildAnimeFrameFormData,
   DEFAULT_FRAME_RETURN_EXCHANGE,
@@ -49,6 +59,26 @@ function customizationSettingsFromProduct(product) {
   return emptyCustomizationSettings();
 }
 
+function categoryIdsFromProduct(product) {
+  if (!product) return [];
+  if (Array.isArray(product.categories) && product.categories.length > 0) {
+    const ids = product.categories
+      .map((pc) => {
+        if (pc == null) return null;
+        const raw = pc.categoryId ?? pc.category?.id ?? pc.id;
+        const n = Number(raw);
+        return Number.isFinite(n) && n > 0 ? n : null;
+      })
+      .filter((id) => id != null);
+    if (ids.length) return [...new Set(ids)];
+  }
+  if (product.categoryId != null) {
+    const n = Number(product.categoryId);
+    return Number.isFinite(n) && n > 0 ? [n] : [];
+  }
+  return [];
+}
+
 function highlightFormFieldsFromProduct(product) {
   if (!product) return emptyHighlightFormFields();
   return {
@@ -81,19 +111,6 @@ function parseColorImageUrls(color) {
     return [raw];
   }
   return [];
-}
-
-function moveArrayItem(items, fromIndex, toIndex) {
-  const next = [...items];
-  const [moved] = next.splice(fromIndex, 1);
-  next.splice(toIndex, 0, moved);
-  return next;
-}
-
-function buildVariantGalleryOrder(existingImages = [], newImages = []) {
-  const existing = existingImages.map((_, index) => ({ kind: "existing", index }));
-  const fresh = newImages.map((_, index) => ({ kind: "new", index }));
-  return [...existing, ...fresh];
 }
 
 function updateCustomizationSettings(setFormData, patch) {
@@ -134,6 +151,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
     isTrending: false,
     showHardprintVideo: false,
     hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
+    showFrameSizeOptions: true,
     isCustomizable: false,
     customizationLabel: "",
     customizationSettings: emptyCustomizationSettings(),
@@ -145,7 +163,6 @@ export default function ProductForm({ product, categories, animeCategories = [],
   const [variantMode, setVariantMode] = useState("color");
   const [existingImages, setExistingImages] = useState([]);
   const [variantImageDropActiveId, setVariantImageDropActiveId] = useState(null);
-  const [variantDraggedImage, setVariantDraggedImage] = useState(null);
   const [videos, setVideos] = useState([]);
   const [existingVideos, setExistingVideos] = useState([]);
   const [instagramEmbeds, setInstagramEmbeds] = useState([]);
@@ -162,18 +179,77 @@ export default function ProductForm({ product, categories, animeCategories = [],
   const [frameSizes, setFrameSizes] = useState(() => DEFAULT_FRAME_SIZES.map((s) => ({ ...s })));
   const [frameExistingImages, setFrameExistingImages] = useState([]);
   const [frameNewImageFiles, setFrameNewImageFiles] = useState([]);
+  const [frameGalleryOrder, setFrameGalleryOrder] = useState([]);
   const [frameImageError, setFrameImageError] = useState("");
   const [showAddAnimeCatInput, setShowAddAnimeCatInput] = useState(false);
   const [newAnimeCatName, setNewAnimeCatName] = useState("");
   const [creatingAnimeCat, setCreatingAnimeCat] = useState(false);
   const [localAnimeCategories, setLocalAnimeCategories] = useState(animeCategories);
-  const [loading, setLoading] = useState(false);
   const [generatingDescription, setGeneratingDescription] = useState(false);
   const [descriptionLanguage, setDescriptionLanguage] = useState("English");
   const formRef = useRef(null);
   const variantImageInputRefs = useRef({});
   const isSubmittingRef = useRef(false);
   const initialSnapshotRef = useRef("");
+
+  const resetFormToCreateDefaults = () => {
+    setFormData({
+      name: "",
+      description: "",
+      price: "",
+      badge: "",
+      isNew: false,
+      isTrending: false,
+      showHardprintVideo: false,
+      hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
+      showFrameSizeOptions: true,
+      isCustomizable: false,
+      customizationLabel: "",
+      customizationSettings: emptyCustomizationSettings(),
+      originalPrice: "",
+      keywords: "",
+      ...emptyHighlightFormFields(),
+    });
+    setProductVariants([]);
+    setExistingImages([]);
+    setSelectedCategories([]);
+    setVariantImageDropActiveId(null);
+    setVideos([]);
+    setExistingVideos([]);
+    setInstagramEmbeds([]);
+    setBeforeFile(null);
+    setAfterFile(null);
+    setBeforePreviewUrl("");
+    setAfterPreviewUrl("");
+    setRemoveBeforeImage(false);
+    setRemoveAfterImage(false);
+    setAnimeSeries("");
+    setFrameIsActive(true);
+    setFrameReturnExchangeInfo(DEFAULT_FRAME_RETURN_EXCHANGE);
+    setFrameSizes(DEFAULT_FRAME_SIZES.map((s) => ({ ...s })));
+    setFrameExistingImages([]);
+    setFrameNewImageFiles([]);
+    setFrameGalleryOrder([]);
+    setFrameImageError("");
+    initialSnapshotRef.current = "";
+  };
+
+  const clearFormAfterSubmit = () => {
+    resetFormToCreateDefaults();
+  };
+
+  const dispatchOptimisticSave = (optimisticProduct, isEditMode, savePromise) => {
+    onSave?.({
+      phase: "optimistic",
+      product: optimisticProduct,
+      isEdit: isEditMode,
+      savePromise: savePromise.then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, data };
+      }),
+    });
+    clearFormAfterSubmit();
+  };
 
   useEffect(() => {
     setLocalAnimeCategories(Array.isArray(animeCategories) ? animeCategories : []);
@@ -187,7 +263,10 @@ export default function ProductForm({ product, categories, animeCategories = [],
   }, [categories]);
 
   const selectedCategoryObjects = useMemo(
-    () => browsableCategories.filter((c) => selectedCategories.includes(c.id)),
+    () =>
+      browsableCategories.filter((c) =>
+        selectedCategories.some((id) => Number(id) === Number(c.id))
+      ),
     [browsableCategories, selectedCategories]
   );
 
@@ -239,7 +318,9 @@ export default function ProductForm({ product, categories, animeCategories = [],
         name: product.name || "",
         description: product.description || "",
         price:
-          Array.isArray(product.variants) && product.variants.length > 0 && product.variants[0].price != null
+          product.isAnimeFrame && product.frameBasePrice != null
+            ? String(product.frameBasePrice)
+            : Array.isArray(product.variants) && product.variants.length > 0 && product.variants[0].price != null
             ? String(product.variants[0].price)
             : product?.sizes?.[0]?.price != null
             ? String(product.sizes[0].price)
@@ -248,6 +329,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
         isNew: product.isNew || false,
         isTrending: product.isTrending || false,
         showHardprintVideo: Boolean(product.showHardprintVideo),
+        showFrameSizeOptions: product.showFrameSizeOptions !== false,
         hardprintVideoUrl: product.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL,
         isCustomizable: product.isCustomizable || false,
         customizationLabel: product.customizationLabel || "",
@@ -270,7 +352,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
           images: [],
           imagePreviews: [],
           existingImages: parsedImages,
-          galleryOrder: buildVariantGalleryOrder(parsedImages, []),
+          galleryOrder: buildGalleryOrder(parsedImages, []),
           sizeStocks: {},
           collapsed: false,
         });
@@ -288,7 +370,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
             images: [],
             imagePreviews: [],
             existingImages: parsedImages,
-            galleryOrder: buildVariantGalleryOrder(parsedImages, []),
+            galleryOrder: buildGalleryOrder(parsedImages, []),
             sizeStocks: {},
             collapsed: false,
           });
@@ -309,22 +391,17 @@ export default function ProductForm({ product, categories, animeCategories = [],
       setAfterPreviewUrl(product.afterImage || "");
       setRemoveBeforeImage(false);
       setRemoveAfterImage(false);
-      // Handle both old (categoryId) and new (categories) format for backward compatibility
-      if (product.categories && product.categories.length > 0) {
-        setSelectedCategories(product.categories.map((pc) => pc.categoryId || pc.category?.id || pc.id));
-      } else if (product.categoryId) {
-        setSelectedCategories([product.categoryId]);
-      } else {
-        setSelectedCategories([]);
-      }
+      setSelectedCategories(categoryIdsFromProduct(product));
 
       if (product.isAnimeFrame) {
         setAnimeSeries(product.animeSeries || "");
         setFrameIsActive(product.isActive !== false);
         setFrameReturnExchangeInfo(product.returnExchangeInfo || DEFAULT_FRAME_RETURN_EXCHANGE);
         setFrameSizes(frameSizesFromProduct(product));
-        setFrameExistingImages(parseProductImageList(product));
+        const frameImages = parseProductImageList(product);
+        setFrameExistingImages(frameImages);
         setFrameNewImageFiles([]);
+        setFrameGalleryOrder(buildGalleryOrder(frameImages, []));
         setProductVariants([]);
       } else {
         setAnimeSeries("");
@@ -333,41 +410,10 @@ export default function ProductForm({ product, categories, animeCategories = [],
         setFrameSizes(DEFAULT_FRAME_SIZES.map((s) => ({ ...s })));
         setFrameExistingImages([]);
         setFrameNewImageFiles([]);
+        setFrameGalleryOrder([]);
       }
     } else {
-      // Reset form
-      setFormData({
-        name: "",
-        description: "",
-        price: "",
-        badge: "",
-        isNew: false,
-        isTrending: false,
-        showHardprintVideo: false,
-        hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
-        isCustomizable: false,
-        customizationLabel: "",
-        customizationSettings: emptyCustomizationSettings(),
-        originalPrice: "",
-        keywords: "",
-        ...emptyHighlightFormFields(),
-      });
-      setProductVariants([]);
-      setExistingImages([]);
-      setInstagramEmbeds([]);
-      setBeforeFile(null);
-      setAfterFile(null);
-      setBeforePreviewUrl("");
-      setAfterPreviewUrl("");
-      setRemoveBeforeImage(false);
-      setRemoveAfterImage(false);
-      setSelectedCategories([]);
-      setAnimeSeries("");
-      setFrameIsActive(true);
-      setFrameReturnExchangeInfo(DEFAULT_FRAME_RETURN_EXCHANGE);
-      setFrameSizes(DEFAULT_FRAME_SIZES.map((s) => ({ ...s })));
-      setFrameExistingImages([]);
-      setFrameNewImageFiles([]);
+      resetFormToCreateDefaults();
     }
 
     // snapshot after state settles
@@ -387,6 +433,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
               isNew: product.isNew || false,
               isTrending: product.isTrending || false,
               showHardprintVideo: Boolean(product.showHardprintVideo),
+        showFrameSizeOptions: product.showFrameSizeOptions !== false,
               hardprintVideoUrl: product.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL,
               isCustomizable: product.isCustomizable || false,
               customizationLabel: product.customizationLabel || "",
@@ -431,7 +478,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
                   colorName: c?.name || "",
                   colorHex: c?.hexCode || "#000000",
                   sizeStocks,
-                  galleryOrder: buildVariantGalleryOrder(parseColorImageUrls(c), []),
+                  galleryOrder: buildGalleryOrder(parseColorImageUrls(c), []),
                 };
               })
             : [],
@@ -514,7 +561,6 @@ export default function ProductForm({ product, categories, animeCategories = [],
       return;
     }
 
-    setLoading(true);
     isSubmittingRef.current = true;
     try {
       const body = buildAnimeFrameFormData({
@@ -525,6 +571,11 @@ export default function ProductForm({ product, categories, animeCategories = [],
         frameSizes,
         existingImages: frameExistingImages,
         newImageFiles: frameNewImageFiles,
+        galleryOrder: resolveGalleryOrder(
+          frameGalleryOrder,
+          frameExistingImages,
+          frameNewImageFiles
+        ),
         beforeFile,
         afterFile,
         beforePreviewUrl,
@@ -537,20 +588,20 @@ export default function ProductForm({ product, categories, animeCategories = [],
       const isFrameEdit = isEdit && product?.isAnimeFrame;
       const url = isFrameEdit ? `${API}/anime-frames/${product.id}` : `${API}/anime-frames`;
       const method = isFrameEdit ? "PUT" : "POST";
-      const res = await fetch(url, { method, credentials: "include", body });
-      const data = await res.json();
-
-      if (res.ok) {
-        toast.success(isFrameEdit ? "Frame updated" : "Frame created");
-        onSave();
-        initialSnapshotRef.current = "";
-      } else {
-        toast.error(data.error || data.message || "Failed to save frame");
-      }
+      const savePromise = fetch(url, { method, credentials: "include", body });
+      const optimistic = buildOptimisticFrameProduct({
+        formData,
+        frameExistingImages,
+        frameNewImageFiles,
+        frameGalleryOrder,
+        product,
+        animeSeries,
+        frameIsActive,
+      });
+      dispatchOptimisticSave(optimistic, Boolean(isFrameEdit), savePromise);
     } catch (error) {
       toast.error(error.message || "Failed to save frame");
     } finally {
-      setLoading(false);
       isSubmittingRef.current = false;
     }
   };
@@ -608,7 +659,6 @@ export default function ProductForm({ product, categories, animeCategories = [],
       }
     }
     
-    setLoading(true);
     isSubmittingRef.current = true;
 
     try {
@@ -661,9 +711,11 @@ export default function ProductForm({ product, categories, animeCategories = [],
                 const existingPhotoUrls = Array.isArray(b.existingImages)
                   ? b.existingImages.filter(Boolean)
                   : [];
-                const galleryOrder = Array.isArray(b.galleryOrder) && b.galleryOrder.length > 0
-                  ? b.galleryOrder
-                  : buildVariantGalleryOrder(existingPhotoUrls, b.images || []);
+                const galleryOrder = resolveGalleryOrder(
+                  b.galleryOrder,
+                  existingPhotoUrls,
+                  b.images || []
+                );
 
                 const photoUrls = [];
                 for (const item of galleryOrder) {
@@ -720,7 +772,37 @@ export default function ProductForm({ product, categories, animeCategories = [],
       formDataToSend.append("hasSinglePrice", "false");
       formDataToSend.append("singlePrice", "");
 
-      if (product && existingImages.length > 0) {
+      const primaryVariant = productVariants.find(
+        (v) =>
+          v.colorName?.trim() &&
+          ((v.existingImages?.length || 0) > 0 || (v.images?.length || 0) > 0)
+      );
+      if (primaryVariant) {
+        const existingPhotoUrls = (primaryVariant.existingImages || []).filter(Boolean);
+        const galleryOrder = resolveGalleryOrder(
+          primaryVariant.galleryOrder,
+          existingPhotoUrls,
+          primaryVariant.images || []
+        );
+        const orderedExisting = [];
+        for (const item of galleryOrder) {
+          if (item.kind === "existing") {
+            const url = existingPhotoUrls[item.index];
+            if (url) orderedExisting.push(url);
+          }
+        }
+        if (orderedExisting.length > 0) {
+          formDataToSend.append("existingImages", JSON.stringify(orderedExisting));
+        }
+        const { imageOrder } = buildImageOrderSubmitPayload(
+          galleryOrder,
+          existingPhotoUrls,
+          primaryVariant.images || []
+        );
+        if (imageOrder.length) {
+          formDataToSend.append("imageOrder", JSON.stringify(imageOrder));
+        }
+      } else if (product && existingImages.length > 0) {
         formDataToSend.append("existingImages", JSON.stringify(existingImages));
       }
       if (product && existingVideos.length > 0) {
@@ -751,82 +833,33 @@ export default function ProductForm({ product, categories, animeCategories = [],
       const url = isEdit ? `${API}/products/${product.id}` : `${API}/products`;
       const method = isEdit ? "PUT" : "POST";
 
-      const res = await fetch(url, {
+      const savePromise = fetch(url, {
         method,
         credentials: "include",
         body: formDataToSend,
       });
-
-      const data = await res.json();
-
-      if (res.ok) {
-        toast.success(isEdit ? "Product updated" : "Product created");
-        onSave();
-        // Reset form
-        setFormData({
-          name: "",
-          description: "",
-          price: "",
-          badge: "",
-          isNew: false,
-          isTrending: false,
-          showHardprintVideo: false,
-    hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
-          isCustomizable: false,
-          customizationLabel: "",
-          customizationSettings: emptyCustomizationSettings(),
-          originalPrice: "",
-          keywords: "",
-          ...emptyHighlightFormFields(),
-        });
-        setProductVariants([]);
-        setExistingImages([]);
-        setSelectedCategories([]);
-        setVariantDraggedImage(null);
-        setVariantImageDropActiveId(null);
-        initialSnapshotRef.current = "";
-      } else {
-        toast.error(data.error || data.message || "Failed to save product");
-      }
+      const optimistic = buildOptimisticShopProduct({
+        formData,
+        productVariants,
+        product,
+        selectedCategories,
+        categories,
+      });
+      dispatchOptimisticSave(optimistic, isEdit, savePromise);
     } catch (error) {
       toast.error(error.message || "Failed to save product");
     } finally {
-      setLoading(false);
       isSubmittingRef.current = false;
     }
   };
 
   const handleCancel = () => {
-    if (loading) return;
+    if (isSubmittingRef.current) return;
     if (isDirty) {
       const ok = window.confirm("You have unsaved changes. Are you sure you want to cancel?");
       if (!ok) return;
     }
-    // Reset to blank (create mode) and exit edit mode
-    setFormData({
-      name: "",
-      description: "",
-      price: "",
-      badge: "",
-      isNew: false,
-      isTrending: false,
-      showHardprintVideo: false,
-    hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
-      isCustomizable: false,
-      customizationLabel: "",
-      customizationSettings: emptyCustomizationSettings(),
-      originalPrice: "",
-      keywords: "",
-      ...emptyHighlightFormFields(),
-    });
-    setProductVariants([]);
-    setExistingImages([]);
-    setVariantDraggedImage(null);
-    setVariantImageDropActiveId(null);
-    setVideos([]);
-    setExistingVideos([]);
-    setSelectedCategories([]);
-    initialSnapshotRef.current = "";
+    resetFormToCreateDefaults();
     onCancel?.();
   };
 
@@ -839,7 +872,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
     if (e.key === "Enter") {
       const tag = e.target?.tagName;
       if (tag === "TEXTAREA") return;
-      if (loading) return;
+      if (isSubmittingRef.current) return;
       // Let selects behave normally; still allow Enter to submit otherwise
       e.preventDefault();
       formRef.current?.requestSubmit?.();
@@ -909,34 +942,23 @@ export default function ProductForm({ product, categories, animeCategories = [],
     setProductVariants((prev) => prev.map((v) => (
       v.id === id
         ? (() => {
-            const nextImages = [...(v.images || []), ...selected];
+            const prevImages = v.images || [];
+            const nextImages = [...prevImages, ...selected];
             const nextPreviews = [...(v.imagePreviews || []), ...previews];
             return {
               ...v,
               images: nextImages,
               imagePreviews: nextPreviews,
-              galleryOrder: buildVariantGalleryOrder(v.existingImages || [], nextImages),
+              galleryOrder: appendFilesToGalleryOrder(
+                v.galleryOrder,
+                v.existingImages || [],
+                prevImages,
+                selected
+              ),
             };
           })()
         : v
     )));
-  };
-
-  const reorderVariantGallery = (variantId, fromPosition, toPosition) => {
-    if (fromPosition === toPosition) return;
-    setProductVariants((prev) => prev.map((v) => {
-      if (v.id !== variantId) return v;
-      const order = Array.isArray(v.galleryOrder) && v.galleryOrder.length > 0
-        ? v.galleryOrder
-        : buildVariantGalleryOrder(v.existingImages || [], v.images || []);
-      if (fromPosition < 0 || toPosition < 0 || fromPosition >= order.length || toPosition >= order.length) {
-        return v;
-      }
-      return {
-        ...v,
-        galleryOrder: moveArrayItem(order, fromPosition, toPosition),
-      };
-    }));
   };
 
   const removeVariantNewImage = (id, imageIndex) => {
@@ -1138,8 +1160,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
           <button
             type="button"
             onClick={handleCancel}
-            disabled={loading}
-            className="px-4 py-2 rounded-lg font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2 rounded-lg font-semibold transition"
             style={{ backgroundColor: "var(--secondary)", color: "var(--foreground)" }}
           >
             Cancel
@@ -1147,13 +1168,9 @@ export default function ProductForm({ product, categories, animeCategories = [],
           <button
             type="button"
             onClick={() => formRef.current?.requestSubmit?.()}
-            disabled={loading}
-            className="px-4 py-2 rounded-lg font-semibold transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2 rounded-lg font-semibold transition-all flex items-center justify-center gap-2"
             style={{ backgroundColor: "var(--primary)", color: "var(--primary-foreground)" }}
           >
-            {loading && (
-              <span className="inline-block w-4 h-4 border-2 border-white/60 border-t-white rounded-full animate-spin" />
-            )}
             {isEdit ? "Update" : "Save"}
           </button>
         </div>
@@ -1185,7 +1202,8 @@ export default function ProductForm({ product, categories, animeCategories = [],
               style={{ borderColor: "var(--border)", backgroundColor: "var(--muted)" }}
             >
               {browsableCategories.map((cat) => {
-                const isSelected = selectedCategories.includes(cat.id);
+                const catId = Number(cat.id);
+                const isSelected = selectedCategories.some((id) => Number(id) === catId);
                 return (
                   <label
                     key={cat.id}
@@ -1199,9 +1217,11 @@ export default function ProductForm({ product, categories, animeCategories = [],
                       checked={isSelected}
                       onChange={() => {
                         if (isSelected) {
-                          setSelectedCategories(selectedCategories.filter((id) => id !== cat.id));
+                          setSelectedCategories(
+                            selectedCategories.filter((id) => Number(id) !== catId)
+                          );
                         } else {
-                          setSelectedCategories([...selectedCategories, cat.id]);
+                          setSelectedCategories([...selectedCategories, catId]);
                         }
                       }}
                       className="w-4 h-4 text-pink-600 rounded focus:ring-pink-500 shrink-0"
@@ -1466,6 +1486,19 @@ export default function ProductForm({ product, categories, animeCategories = [],
                 />
                 <span className="text-sm text-gray-700">Show &quot;How to hang the frame&quot; video</span>
               </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={formData.showFrameSizeOptions !== false}
+                  onChange={(e) =>
+                    setFormData({ ...formData, showFrameSizeOptions: e.target.checked })
+                  }
+                  className="w-4 h-4 text-pink-600 rounded focus:ring-pink-500"
+                />
+                <span className="text-sm text-gray-700">
+                  Show frame size options on product page
+                </span>
+              </label>
               {formData.showHardprintVideo ? (
                 <label className="flex flex-col sm:flex-row sm:items-center gap-2 mt-2">
                   <span className="text-sm text-gray-700 shrink-0">Hang video clip</span>
@@ -1523,6 +1556,8 @@ export default function ProductForm({ product, categories, animeCategories = [],
             setFrameExistingImages={setFrameExistingImages}
             frameNewImageFiles={frameNewImageFiles}
             setFrameNewImageFiles={setFrameNewImageFiles}
+            frameGalleryOrder={frameGalleryOrder}
+            setFrameGalleryOrder={setFrameGalleryOrder}
             frameIsActive={frameIsActive}
             setFrameIsActive={setFrameIsActive}
             returnExchangeInfo={frameReturnExchangeInfo}
@@ -1837,7 +1872,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
                               browse
                             </button>
                           </p>
-                          <p className="text-[11px] text-gray-500 mt-1">Drag thumbnails below to set top image (first one).</p>
+                          <p className="text-[11px] text-gray-500 mt-1">Drag thumbnails below to set gallery order.</p>
                         </div>
                         {!variant.colorName?.trim() && (
                           <p className="text-xs text-amber-700 mt-1">Enter colour name first, then upload variant images.</p>
@@ -1856,65 +1891,48 @@ export default function ProductForm({ product, categories, animeCategories = [],
                             />
                             <span className="text-xs text-gray-600">{(variant.colorHex || "#000000").toUpperCase()}</span>
                           </div>
-                          <div className="flex flex-wrap gap-2">
-                            {(Array.isArray(variant.galleryOrder) && variant.galleryOrder.length > 0
-                              ? variant.galleryOrder
-                              : buildVariantGalleryOrder(variant.existingImages || [], variant.images || [])
-                            ).map((entry, position) => {
-                              const src = entry.kind === "existing"
-                                ? (variant.existingImages || [])[entry.index]
-                                : (variant.imagePreviews || [])[entry.index];
-                              if (!src) return null;
-                              return (
-                                <div
-                                  key={`${variant.id}-${entry.kind}-${entry.index}-${position}`}
-                                  draggable
-                                  onDragStart={(e) => {
-                                    setVariantDraggedImage({ variantId: variant.id, fromPosition: position });
-                                    e.dataTransfer.effectAllowed = "move";
-                                  }}
-                                  onDragEnd={() => setVariantDraggedImage(null)}
-                                  onDragOver={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                  }}
-                                  onDrop={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    if (variantDraggedImage?.variantId === variant.id) {
-                                      reorderVariantGallery(variant.id, variantDraggedImage.fromPosition, position);
-                                    }
-                                    setVariantDraggedImage(null);
-                                  }}
-                                  className={`relative group cursor-grab active:cursor-grabbing ${position === 0 ? "ring-2 ring-pink-400 rounded-lg" : ""}`}
-                                >
-                                  {position === 0 && (
-                                    <span className="absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded bg-black/80 text-white text-[10px] font-semibold">
-                                      Top
-                                    </span>
-                                  )}
-                                  <img
-                                    src={src}
-                                    alt={`${variant.colorName || "variant"} ${position + 1}`}
-                                    onClick={(e) => pickColorFromImageClick(variant.id, e)}
-                                    className="h-20 w-20 object-cover rounded-lg border cursor-crosshair"
-                                    style={{ borderColor: "var(--border)" }}
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (entry.kind === "existing") removeVariantExistingImage(variant.id, entry.index);
-                                      else removeVariantNewImage(variant.id, entry.index);
-                                    }}
-                                    className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs hover:bg-red-600 transition"
-                                    aria-label="Remove image"
-                                  >
-                                    ×
-                                  </button>
-                                </div>
+                          <AdminSortableImageGallery
+                            galleryOrder={resolveGalleryOrder(
+                              variant.galleryOrder,
+                              variant.existingImages || [],
+                              variant.images || []
+                            )}
+                            onGalleryOrderChange={(order) => {
+                              setProductVariants((prev) =>
+                                prev.map((v) => {
+                                  if (v.id !== variant.id) return v;
+                                  const existing = v.existingImages || [];
+                                  const files = v.images || [];
+                                  const previews = v.imagePreviews || [];
+                                  const {
+                                    existingUrls,
+                                    newFiles,
+                                    galleryOrder: nextOrder,
+                                  } = materializeGalleryOrder(order, existing, files);
+                                  return {
+                                    ...v,
+                                    existingImages: existingUrls,
+                                    images: newFiles,
+                                    imagePreviews: reorderImagePreviews(newFiles, files, previews),
+                                    galleryOrder: nextOrder,
+                                  };
+                                })
                               );
-                            })}
-                          </div>
+                            }}
+                            resolveSrc={(entry) =>
+                              entry.kind === "existing"
+                                ? (variant.existingImages || [])[entry.index]
+                                : (variant.imagePreviews || [])[entry.index]
+                            }
+                            onRemoveEntry={(entry) => {
+                              if (entry.kind === "existing") {
+                                removeVariantExistingImage(variant.id, entry.index);
+                              } else {
+                                removeVariantNewImage(variant.id, entry.index);
+                              }
+                            }}
+                            onThumbClick={(_, e) => pickColorFromImageClick(variant.id, e)}
+                          />
                         </div>
                       )}
 
@@ -1983,21 +2001,16 @@ export default function ProductForm({ product, categories, animeCategories = [],
           <div className="flex gap-4">
             <button
               type="submit"
-              disabled={loading}
-              className="flex-1 py-3 rounded-lg font-semibold transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex-1 py-3 rounded-lg font-semibold transition-all flex items-center justify-center gap-2"
               style={{ backgroundColor: "var(--primary)", color: "var(--primary-foreground)" }}
             >
-              {loading && (
-                <span className="inline-block w-4 h-4 border-2 border-white/60 border-t-white rounded-full animate-spin" />
-              )}
               {isEdit ? "Update" : "Save"}
             </button>
             <button
               type="button"
               onClick={handleCancel}
-              disabled={loading}
               className="px-6 py-3 rounded-lg font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{ backgroundColor: "var(--secondary)", color: "var(--foreground)" }}
+              style={{ backgroundColor: "var(--secondary)", color: "var(--foreground)" }}
             >
               Cancel
             </button>

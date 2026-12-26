@@ -184,6 +184,25 @@ export function resolveDisplayedPricing(product, selectedWeight, selectedSize, s
   let selling = null;
   let mrp = null;
 
+  const hideFrameSizes =
+    Boolean(product?.isAnimeFrame) && product?.showFrameSizeOptions === false;
+  if (hideFrameSizes) {
+    const base =
+      product?.frameBasePrice != null && product.frameBasePrice !== ""
+        ? Number(product.frameBasePrice)
+        : selectedSize
+          ? Number(selectedSize.price)
+          : null;
+    if (base != null && Number.isFinite(base)) {
+      selling = base;
+      mrp =
+        product?.originalPrice != null && product.originalPrice !== ""
+          ? Number(product.originalPrice)
+          : null;
+    }
+    return { selling, mrp, showFrom: false };
+  }
+
   if (selectedWeight && product?.weightOptions) {
     const weightOpts = parseWeightOptions(product);
     const w = findWeightOption(weightOpts, selectedWeight);

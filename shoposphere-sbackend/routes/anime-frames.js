@@ -1,7 +1,7 @@
 import express from "express";
 import prisma from "../prisma.js";
 import { requireRole } from "../utils/auth.js";
-import { uploadProductMedia, getImageUrl, getProductImageMeta } from "../utils/upload.js";
+import { uploadProductMedia, getImageUrl, getProductImageMetasParallel } from "../utils/upload.js";
 import { cacheMiddleware, invalidateCache } from "../utils/cache.js";
 import { publicBrowseRateLimiter } from "../utils/rateLimit.js";
 import { ANIME_FRAMES_CATEGORY_SLUG } from "../utils/animeFrameBundle.js";
@@ -11,9 +11,9 @@ import { ensureCustomAnimeFrame, CUSTOM_ANIME_FRAME_NAME } from "../utils/ensure
 import {
   formatPrismaProductError,
   parseJsonArray,
-  sanitizeImageMetaList,
   toJsonTextField,
 } from "../utils/jsonDb.js";
+import { alignImageMetasToUrls, resolveOrderedImageUrls } from "../utils/productImageOrder.js";
 
 const router = express.Router();
 
@@ -85,6 +85,8 @@ function normalizeAnimeFrameProduct(p) {
     isActive: p.isActive !== false,
     showHardprintVideo: Boolean(p.showHardprintVideo),
     hardprintVideoUrl: p.hardprintVideoUrl || null,
+    showFrameSizeOptions: p.showFrameSizeOptions !== false,
+    frameBasePrice: p.frameBasePrice != null ? Number(p.frameBasePrice) : null,
     beforeImage: p.beforeImage || null,
     afterImage: p.afterImage || null,
     returnExchangeInfo: p.returnExchangeInfo || null,
@@ -260,11 +262,13 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       isActive,
       keywords,
       existingImages,
+      imageOrder,
       beforeImageUrl,
       afterImageUrl,
       sizes,
       showHardprintVideo,
       hardprintVideoUrl,
+      showFrameSizeOptions,
       categoryIds,
       isCustomizable,
       customizationLabel,
@@ -284,6 +288,11 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       isCustomizable === true ||
       Boolean(normalizedCustomizationSettings?.enabled);
 
+    const frameSizeOptionsVisible =
+      showFrameSizeOptions === undefined
+        ? true
+        : showFrameSizeOptions !== "false" && showFrameSizeOptions !== false;
+
     if (!name || !name.trim()) {
       return res.status(400).json({ error: "Product name is required" });
     }
@@ -297,21 +306,17 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
 
     // 1. Process Product Images (Sharp -> WebP -> Cloudinary)
     const imageFiles = req.files?.images || [];
-    const uploadedImageUrls = [];
-    const uploadedImageMetas = [];
-
-    for (const file of imageFiles) {
-      try {
-        const meta = await getProductImageMeta(file, "new-af");
-        uploadedImageMetas.push(meta);
-        uploadedImageUrls.push(meta.variants.large);
-      } catch (err) {
-        console.error("Image upload error:", err);
-      }
-    }
+    const uploadedImageMetas = await getProductImageMetasParallel(imageFiles, "new-af");
+    const uploadedImageUrls = uploadedImageMetas.map((m) => m.variants.large);
+    const newMetaByUrl = new Map(uploadedImageMetas.map((m) => [m.variants.large, m]));
 
     const parsedExistingImages = parseJsonArray(existingImages);
-    const finalImages = [...parsedExistingImages, ...uploadedImageUrls];
+    const orderedUrls = resolveOrderedImageUrls({
+      existingImages: parsedExistingImages,
+      uploadedImageUrls,
+      imageOrder,
+    });
+    const finalImages = orderedUrls ?? [...parsedExistingImages, ...uploadedImageUrls];
 
     if (finalImages.length === 0) {
       return res.status(400).json({ error: "Please provide at least one product image" });
@@ -363,7 +368,7 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       });
     }
 
-    const metaForDb = sanitizeImageMetaList(uploadedImageMetas);
+    const metaForDb = alignImageMetasToUrls(finalImages, parsedExistingImages, [], newMetaByUrl);
     const shopExtraIds = parseJsonArray(categoryIds)
       .map((id) => Number(id))
       .filter((id) => Number.isFinite(id) && id > 0);
@@ -388,6 +393,8 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
           animeSeries: animeSeries ? animeSeries.trim() : "All Series",
           showHardprintVideo: hardprintFields.showHardprintVideo,
           hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
+          showFrameSizeOptions: frameSizeOptionsVisible,
+          frameBasePrice: basePrice > 0 ? basePrice : null,
           isCustomizable: customizableFlag,
           customizationLabel:
             customizationLabel != null && String(customizationLabel).trim() !== ""
@@ -510,6 +517,7 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       isActive,
       keywords,
       existingImages,
+      imageOrder,
       beforeImageUrl,
       afterImageUrl,
       removeBeforeImage,
@@ -517,6 +525,7 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       sizes,
       showHardprintVideo,
       hardprintVideoUrl,
+      showFrameSizeOptions,
       categoryIds,
       isCustomizable,
       customizationLabel,
@@ -541,21 +550,20 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
 
     // 1. Process Product Images
     const imageFiles = req.files?.images || [];
-    const uploadedImageUrls = [];
-    const uploadedImageMetas = [];
-
-    for (const file of imageFiles) {
-      try {
-        const meta = await getProductImageMeta(file, id);
-        uploadedImageMetas.push(meta);
-        uploadedImageUrls.push(meta.variants.large);
-      } catch (err) {
-        console.error("Image upload error:", err);
-      }
-    }
+    const uploadedImageMetas = await getProductImageMetasParallel(imageFiles, id);
+    const uploadedImageUrls = uploadedImageMetas.map((m) => m.variants.large);
+    const newMetaByUrl = new Map(uploadedImageMetas.map((m) => [m.variants.large, m]));
 
     const parsedExistingImages = parseJsonArray(existingImages);
-    const finalImages = [...parsedExistingImages, ...uploadedImageUrls];
+    const orderedUrls = resolveOrderedImageUrls({
+      existingImages: parsedExistingImages,
+      uploadedImageUrls,
+      imageOrder,
+    });
+    const finalImages = orderedUrls ?? [...parsedExistingImages, ...uploadedImageUrls];
+    const prevUrls = parseJsonArray(existingProduct.images);
+    const prevMetas = parseJsonArray(existingProduct.imagesMeta);
+    const alignedMeta = alignImageMetasToUrls(finalImages, prevUrls, prevMetas, newMetaByUrl);
 
     // 2. Before Image handling
     let finalBeforeImage = existingProduct.beforeImage;
@@ -590,11 +598,26 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
     if (animeSeries !== undefined) updateData.animeSeries = animeSeries ? animeSeries.trim() : "All Series";
     if (isActive !== undefined) updateData.isActive = isActive !== "false" && isActive !== false;
     if (originalPrice !== undefined) updateData.originalPrice = originalPrice ? parseFloat(originalPrice) : null;
-    if (finalImages.length > 0) updateData.images = JSON.stringify(finalImages);
+    if (finalImages.length > 0) {
+      updateData.images = JSON.stringify(finalImages);
+      if (alignedMeta.length > 0) {
+        updateData.imagesMeta = toJsonTextField(alignedMeta);
+      }
+    }
     if (keywords !== undefined) updateData.keywords = JSON.stringify(parseJsonArray(keywords));
     if (showHardprintVideo !== undefined || hardprintVideoUrl !== undefined) {
       updateData.showHardprintVideo = hardprintFields.showHardprintVideo;
       updateData.hardprintVideoUrl = hardprintFields.hardprintVideoUrl;
+    }
+    if (showFrameSizeOptions !== undefined) {
+      updateData.showFrameSizeOptions =
+        showFrameSizeOptions !== "false" && showFrameSizeOptions !== false;
+    }
+    if (price !== undefined) {
+      const parsedBase = parseFloat(price);
+      if (Number.isFinite(parsedBase) && parsedBase > 0) {
+        updateData.frameBasePrice = parsedBase;
+      }
     }
     if (isCustomizable !== undefined || customizationSettings !== undefined) {
       const customizableFlag =

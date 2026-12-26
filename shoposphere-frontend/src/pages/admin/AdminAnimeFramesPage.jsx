@@ -3,6 +3,17 @@ import { Link } from "react-router-dom";
 import { API } from "../../api";
 import { useToast } from "../../context/ToastContext";
 import BeforeAfterSlider from "../../components/BeforeAfterSlider";
+import AdminSortableImageGallery from "../../components/admin/AdminSortableImageGallery";
+import {
+  appendFilesToGalleryOrder,
+  buildGalleryOrder,
+  buildImageOrderSubmitPayload,
+  materializeGalleryOrder,
+  removeGalleryEntry,
+  resolveGalleryOrder,
+} from "../../utils/adminGalleryOrder";
+import { buildOptimisticFrameProduct } from "../../utils/adminOptimisticProduct";
+import { mergeOptimisticFrame, settleOptimisticFrameSave } from "../../utils/adminOptimisticProductSave";
 import { DEFAULT_HARDPRINT_VIDEO_URL, HARDPRINT_VIDEO_OPTIONS } from "../../constants/hardprintVideo";
 
 export default function AdminAnimeFramesPage({ embedded = false, initialEditId = null }) {
@@ -16,7 +27,6 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
   // Modal states
   const [showModal, setShowModal] = useState(false);
   const [editingFrame, setEditingFrame] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
 
   // Quick category creation inside modal
@@ -35,6 +45,7 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
     isActive: true,
     showHardprintVideo: false,
     hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
+    showFrameSizeOptions: true,
     description: "",
     returnExchangeInfo: "",
     keywords: "",
@@ -47,7 +58,20 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
   // Product Images
   const [newImageFiles, setNewImageFiles] = useState([]);
   const [existingImages, setExistingImages] = useState([]);
+  const [galleryOrder, setGalleryOrder] = useState([]);
   const fileInputRef = useRef(null);
+  const optimisticSnapshotsRef = useRef(new Map());
+  const newImagePreviews = useMemo(
+    () => newImageFiles.map((f) => URL.createObjectURL(f)),
+    [newImageFiles]
+  );
+
+  useEffect(
+    () => () => {
+      newImagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    },
+    [newImagePreviews]
+  );
 
   // Before Image
   const [beforeFile, setBeforeFile] = useState(null);
@@ -62,6 +86,11 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
   const afterInputRef = useRef(null);
 
   const [errors, setErrors] = useState({});
+
+  const resolvedGalleryOrder = useMemo(
+    () => resolveGalleryOrder(galleryOrder, existingImages, newImageFiles),
+    [galleryOrder, existingImages, newImageFiles]
+  );
 
   // Load all anime frame products and real-time anime categories ONLY
   const loadData = async () => {
@@ -142,6 +171,7 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
       isActive: true,
     showHardprintVideo: false,
     hardprintVideoUrl: DEFAULT_HARDPRINT_VIDEO_URL,
+    showFrameSizeOptions: true,
     description: "High-grade optical cast acrylic wall art frame with high-density UV-cured vibrant colors.",
       returnExchangeInfo: "7-Day Safe Delivery & Replacement Guarantee. If your frame arrives damaged or with any acrylic flaw, we provide instant free replacement.",
       keywords: "anime, frame, wall art",
@@ -155,6 +185,7 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
     setUnmatchedSeries("");
     setNewImageFiles([]);
     setExistingImages([]);
+    setGalleryOrder([]);
     setBeforeFile(null);
     setBeforePreviewUrl("");
     setRemoveBeforeImage(false);
@@ -196,12 +227,13 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
     setForm({
       name: frame.name || "",
       animeSeries: matchingSeries || "",
-      price: String(minP),
+      price: String(frame.frameBasePrice ?? minP),
       originalPrice: origP ? String(origP) : "",
       badge: frame.badge || "",
       isActive: frame.isActive !== false,
       showHardprintVideo: Boolean(frame.showHardprintVideo),
       hardprintVideoUrl: frame.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL,
+      showFrameSizeOptions: frame.showFrameSizeOptions !== false,
       description: frame.description || "",
       returnExchangeInfo: frame.returnExchangeInfo || "7-Day Safe Delivery & Replacement Guarantee. If your frame arrives damaged or with any acrylic flaw, we provide instant free replacement.",
       keywords: Array.isArray(frame.keywords)
@@ -216,7 +248,9 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
     setShowAddCatInput(false);
     setNewCatName("");
     setNewImageFiles([]);
-    setExistingImages(Array.isArray(frame.images) ? frame.images : []);
+    const imgs = Array.isArray(frame.images) ? frame.images : [];
+    setExistingImages(imgs);
+    setGalleryOrder(buildGalleryOrder(imgs, []));
 
     // Before/After previews
     setBeforeFile(null);
@@ -244,18 +278,33 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
   const handleAddImages = (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length > 0) {
-      setNewImageFiles((prev) => [...prev, ...files]);
+      setNewImageFiles((prevFiles) => {
+        const nextFiles = [...prevFiles, ...files];
+        setGalleryOrder((prevOrder) =>
+          appendFilesToGalleryOrder(prevOrder, existingImages, prevFiles, files)
+        );
+        return nextFiles;
+      });
     }
+    if (e.target) e.target.value = "";
   };
 
-  // Remove existing saved image
-  const handleRemoveExistingImage = (idx) => {
-    setExistingImages((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  // Remove fresh image
-  const handleRemoveNewImage = (idx) => {
-    setNewImageFiles((prev) => prev.filter((_, i) => i !== idx));
+  const handleRemoveGalleryEntry = (entry) => {
+    if (entry.kind === "existing") {
+      setExistingImages((prev) => {
+        const next = [...prev];
+        next.splice(entry.index, 1);
+        return next;
+      });
+      setGalleryOrder((order) => removeGalleryEntry(order, entry));
+      return;
+    }
+    setNewImageFiles((prev) => {
+      const next = [...prev];
+      next.splice(entry.index, 1);
+      return next;
+    });
+    setGalleryOrder((order) => removeGalleryEntry(order, entry));
   };
 
   // Before Image select
@@ -394,7 +443,6 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
     e.preventDefault();
     if (!validate()) return;
 
-    setSaving(true);
     try {
       const formData = new FormData();
       formData.append("name", form.name.trim());
@@ -407,6 +455,7 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
       if (form.showHardprintVideo) {
         formData.append("hardprintVideoUrl", form.hardprintVideoUrl || DEFAULT_HARDPRINT_VIDEO_URL);
       }
+      formData.append("showFrameSizeOptions", form.showFrameSizeOptions !== false ? "true" : "false");
       formData.append("description", (form.description || "").trim());
       formData.append("returnExchangeInfo", (form.returnExchangeInfo || "").trim());
 
@@ -416,13 +465,17 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
         .filter(Boolean);
       formData.append("keywords", JSON.stringify(keywordsArr));
 
-      // Existing images to keep
+      const order = resolvedGalleryOrder;
+      const { imageOrder, filesInOrder } = buildImageOrderSubmitPayload(
+        order,
+        existingImages,
+        newImageFiles
+      );
       formData.append("existingImages", JSON.stringify(existingImages));
-
-      // New product gallery images
-      newImageFiles.forEach((file) => {
-        formData.append("images", file);
-      });
+      if (imageOrder.length) {
+        formData.append("imageOrder", JSON.stringify(imageOrder));
+      }
+      filesInOrder.forEach((file) => formData.append("images", file));
 
       // Before Image
       if (beforeFile) {
@@ -449,25 +502,59 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
       const url = isEdit ? `${API}/anime-frames/${editingFrame.id}` : `${API}/anime-frames`;
       const method = isEdit ? "PUT" : "POST";
 
-      const res = await fetch(url, {
+      const savePromise = fetch(url, {
         method,
         body: formData,
         credentials: "include",
+      }).then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, data };
       });
 
-      if (res.ok) {
-        toast.success(`Frame ${isEdit ? "updated" : "created"} successfully!`);
-        setShowModal(false);
-        loadData();
-      } else {
-        const errData = await res.json().catch(() => ({}));
-        toast.error(errData.error || "Failed to save frame");
-      }
+      const optimistic = buildOptimisticFrameProduct({
+        formData: {
+          name: form.name,
+          description: form.description,
+          price: form.price,
+          originalPrice: form.originalPrice,
+          badge: form.badge,
+        },
+        frameExistingImages: existingImages,
+        frameNewImageFiles: newImageFiles,
+        frameGalleryOrder: order,
+        product: editingFrame,
+        animeSeries: form.animeSeries,
+        frameIsActive: form.isActive,
+      });
+
+      mergeOptimisticFrame(setFrames, optimisticSnapshotsRef, {
+        frame: optimistic,
+        isEdit,
+      });
+      toast.success(isEdit ? "Saving frame…" : "Creating frame…");
+      setShowModal(false);
+      setEditingFrame(null);
+
+      savePromise
+        .then((result) => {
+          settleOptimisticFrameSave(setFrames, optimisticSnapshotsRef, toast, loadData, {
+            frame: optimistic,
+            isEdit,
+            ok: result.ok,
+            data: result.data,
+          });
+        })
+        .catch((err) => {
+          settleOptimisticFrameSave(setFrames, optimisticSnapshotsRef, toast, loadData, {
+            frame: optimistic,
+            isEdit,
+            ok: false,
+            data: { error: err?.message || "Network error" },
+          });
+        });
     } catch (err) {
       console.error("Save error:", err);
       toast.error("Network error while saving frame");
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -725,8 +812,14 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
                             )}
                           </div>
                           <div>
-                            <div className="font-semibold text-gray-900 leading-tight">
-                              {frame.name}
+                            <div className="font-semibold text-gray-900 leading-tight flex flex-wrap items-center gap-2">
+                              <span>{frame.name}</span>
+                              {frame._savePending ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] rounded-full font-bold bg-amber-100 text-amber-800">
+                                  <span className="inline-block w-2 h-2 border border-amber-700 border-t-transparent rounded-full animate-spin" />
+                                  Saving
+                                </span>
+                              ) : null}
                             </div>
                             {frame.badge && (
                               <span className="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-gray-100 text-gray-800 border border-gray-200">
@@ -1088,6 +1181,19 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
                       </select>
                     </label>
                   ) : null}
+                  <label className="flex items-center gap-2 cursor-pointer rounded-xl border border-gray-200 bg-white px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={form.showFrameSizeOptions !== false}
+                      onChange={(e) =>
+                        setForm({ ...form, showFrameSizeOptions: e.target.checked })
+                      }
+                      className="w-4 h-4 rounded border-gray-300 text-black focus:ring-black"
+                    />
+                    <span className="text-sm font-medium text-gray-800">
+                      Show frame size options on product page
+                    </span>
+                  </label>
                 </div>
               </div>
 
@@ -1115,54 +1221,26 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
                   className="hidden"
                 />
 
-                {/* Existing Images */}
-                {existingImages.length > 0 && (
-                  <div>
-                    <span className="text-[11px] text-gray-500 block mb-1.5 font-medium">
-                      Current Saved Images ({existingImages.length}):
-                    </span>
-                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                      {existingImages.map((url, i) => (
-                        <div key={i} className="relative aspect-square rounded-lg overflow-hidden group border border-gray-200 bg-white">
-                          <img src={url} alt="" className="w-full h-full object-cover" />
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveExistingImage(i)}
-                            className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Fresh New Images */}
-                {newImageFiles.length > 0 && (
-                  <div>
-                    <span className="text-[11px] text-emerald-600 font-medium block mb-1.5">
-                      New Images to Upload ({newImageFiles.length}):
-                    </span>
-                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                      {newImageFiles.map((file, i) => (
-                        <div key={i} className="relative aspect-square rounded-lg overflow-hidden group border border-emerald-400 bg-white">
-                          <img
-                            src={URL.createObjectURL(file)}
-                            alt=""
-                            className="w-full h-full object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveNewImage(i)}
-                            className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                {resolvedGalleryOrder.length > 0 && (
+                  <AdminSortableImageGallery
+                    galleryOrder={resolvedGalleryOrder}
+                    onGalleryOrderChange={(order) => {
+                      const { existingUrls, newFiles, galleryOrder: nextOrder } = materializeGalleryOrder(
+                        order,
+                        existingImages,
+                        newImageFiles
+                      );
+                      setExistingImages(existingUrls);
+                      setNewImageFiles(newFiles);
+                      setGalleryOrder(nextOrder);
+                    }}
+                    resolveSrc={(entry) =>
+                      entry.kind === "existing"
+                        ? existingImages[entry.index]
+                        : newImagePreviews[entry.index]
+                    }
+                    onRemoveEntry={handleRemoveGalleryEntry}
+                  />
                 )}
 
                 {existingImages.length === 0 && newImageFiles.length === 0 && (
@@ -1348,23 +1426,14 @@ export default function AdminAnimeFramesPage({ embedded = false, initialEditId =
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  disabled={saving}
                   className="px-5 py-2.5 rounded-xl text-sm font-semibold border border-gray-300 text-gray-700 bg-white hover:bg-gray-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="px-6 py-2.5 rounded-xl text-sm font-bold bg-black text-white hover:bg-neutral-800 disabled:opacity-50 shadow-sm flex items-center gap-2"
+                  className="px-6 py-2.5 rounded-xl text-sm font-bold bg-black text-white hover:bg-neutral-800 shadow-sm flex items-center gap-2"
                 >
-                  {saving && <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />}
-                  <span>{editingFrame ? "Save changes" : "Create frame"}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
     </div>
   );

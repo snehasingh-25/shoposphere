@@ -251,3 +251,17 @@ export const getProductImageMeta = async (file, productId) => {
     storage: "cloudinary",
   };
 };
+
+/** Upload multiple product images in parallel (Sharp + Cloudinary per file). */
+export async function getProductImageMetasParallel(files, productId) {
+  if (!files?.length) return [];
+  const results = await Promise.all(
+    files.map((file) =>
+      getProductImageMeta(file, productId).catch((err) => {
+        console.error("Product image upload failed:", err?.message || err);
+        return null;
+      })
+    )
+  );
+  return results.filter(Boolean);
+}

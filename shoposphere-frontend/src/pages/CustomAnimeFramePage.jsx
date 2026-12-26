@@ -75,7 +75,7 @@ export default function CustomAnimeFramePage() {
       <div className="border-b border-black/5 bg-white px-4 py-3 text-center text-xs text-slate-500">
         <Link to="/anime-frames" className="font-semibold text-slate-800 hover:underline">
           ← Frames
-        </Link>
+            </Link>
         <span className="mx-2">/</span>
         <span className="font-semibold text-slate-900">Customize</span>
       </div>

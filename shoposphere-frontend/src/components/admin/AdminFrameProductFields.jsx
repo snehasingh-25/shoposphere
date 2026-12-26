@@ -1,5 +1,12 @@
-import { useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import BeforeAfterSlider from "../BeforeAfterSlider";
+import AdminSortableImageGallery from "./AdminSortableImageGallery";
+import {
+  appendFilesToGalleryOrder,
+  materializeGalleryOrder,
+  removeGalleryEntry,
+  resolveGalleryOrder,
+} from "../../utils/adminGalleryOrder";
 
 /**
  * Frame-only fields used inside the unified ProductForm (gallery, sizes, visibility).
@@ -11,6 +18,8 @@ export default function AdminFrameProductFields({
   setFrameExistingImages,
   frameNewImageFiles,
   setFrameNewImageFiles,
+  frameGalleryOrder,
+  setFrameGalleryOrder,
   frameIsActive,
   setFrameIsActive,
   returnExchangeInfo,
@@ -27,10 +36,67 @@ export default function AdminFrameProductFields({
   imageError,
 }) {
   const fileInputRef = useRef(null);
+  const newPreviews = useMemo(
+    () => frameNewImageFiles.map((f) => URL.createObjectURL(f)),
+    [frameNewImageFiles]
+  );
+
+  useEffect(
+    () => () => {
+      newPreviews.forEach((url) => URL.revokeObjectURL(url));
+    },
+    [newPreviews]
+  );
 
   const updateSize = (index, patch) => {
     setFrameSizes((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   };
+
+  const appendFiles = (files) => {
+    if (!files.length) return;
+    setFrameNewImageFiles((prevFiles) => {
+      const nextFiles = [...prevFiles, ...files];
+      setFrameGalleryOrder((prevOrder) =>
+        appendFilesToGalleryOrder(prevOrder, frameExistingImages, prevFiles, files)
+      );
+      return nextFiles;
+    });
+  };
+
+  const commitGalleryOrder = (order) => {
+    const { existingUrls, newFiles, galleryOrder: nextOrder } = materializeGalleryOrder(
+      order,
+      frameExistingImages,
+      frameNewImageFiles
+    );
+    setFrameExistingImages(existingUrls);
+    setFrameNewImageFiles(newFiles);
+    setFrameGalleryOrder(nextOrder);
+  };
+
+  const handleRemoveEntry = (entry) => {
+    setFrameGalleryOrder((order) => removeGalleryEntry(order, entry));
+    if (entry.kind === "existing") {
+      setFrameExistingImages((prev) => {
+        const next = [...prev];
+        next.splice(entry.index, 1);
+        return next;
+      });
+      return;
+    }
+    setFrameNewImageFiles((prev) => {
+      const next = [...prev];
+      next.splice(entry.index, 1);
+      return next;
+    });
+  };
+
+  const displayOrder = useMemo(
+    () => resolveGalleryOrder(frameGalleryOrder, frameExistingImages, frameNewImageFiles),
+    [frameGalleryOrder, frameExistingImages, frameNewImageFiles]
+  );
+
+  const hasImages = displayOrder.length > 0;
 
   return (
     <div className="space-y-6">
@@ -74,45 +140,23 @@ export default function AdminFrameProductFields({
           className="hidden"
           onChange={(e) => {
             const files = Array.from(e.target.files || []);
-            if (files.length) setFrameNewImageFiles((prev) => [...prev, ...files]);
+            if (files.length) appendFiles(files);
+            e.target.value = "";
           }}
         />
 
-        {frameExistingImages.length > 0 && (
-          <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-            {frameExistingImages.map((url, i) => (
-              <div key={`${url}-${i}`} className="relative aspect-square rounded-lg overflow-hidden border group">
-                <img src={url} alt="" className="w-full h-full object-cover" />
-                <button
-                  type="button"
-                  onClick={() => setFrameExistingImages((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white text-xs opacity-0 group-hover:opacity-100"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {frameNewImageFiles.length > 0 && (
-          <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-            {frameNewImageFiles.map((file, i) => (
-              <div key={`${file.name}-${i}`} className="relative aspect-square rounded-lg overflow-hidden border border-emerald-400 group">
-                <img src={URL.createObjectURL(file)} alt="" className="w-full h-full object-cover" />
-                <button
-                  type="button"
-                  onClick={() => setFrameNewImageFiles((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white text-xs opacity-0 group-hover:opacity-100"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {frameExistingImages.length === 0 && frameNewImageFiles.length === 0 && (
+        {hasImages ? (
+          <AdminSortableImageGallery
+            galleryOrder={displayOrder}
+            onGalleryOrderChange={commitGalleryOrder}
+            resolveSrc={(entry) =>
+              entry.kind === "existing"
+                ? frameExistingImages[entry.index]
+                : newPreviews[entry.index]
+            }
+            onRemoveEntry={handleRemoveEntry}
+          />
+        ) : (
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -199,7 +243,7 @@ export default function AdminFrameProductFields({
             <BeforeAfterSlider
               beforeImage={beforePreviewUrl}
               afterImage={afterPreviewUrl}
-              productName={productName || "Preview"}
+              productName={productName}
             />
           </div>
         </div>

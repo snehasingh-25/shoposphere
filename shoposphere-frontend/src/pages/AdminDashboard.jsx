@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createProductSaveHandler } from "../utils/adminOptimisticProductSave";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { API } from "../api";
@@ -70,6 +71,7 @@ export default function AdminDashboard() {
   const [announcements, setAnnouncements] = useState([]);
   const [editingAnnouncement, setEditingAnnouncement] = useState(null);
   const openedEditFromUrlRef = useRef(null);
+  const optimisticSnapshotsRef = useRef(new Map());
 
   useEffect(() => {
     loadData();
@@ -170,15 +172,6 @@ export default function AdminDashboard() {
     if (!Number.isFinite(id)) return;
     if (openedEditFromUrlRef.current === id && editingProduct?.id === id) return;
 
-    const fromList = products.find((p) => p.id === id);
-    if (fromList) {
-      openedEditFromUrlRef.current = id;
-      setEditingProduct(fromList);
-      return;
-    }
-
-    if (loading) return;
-
     let cancelled = false;
     (async () => {
       try {
@@ -200,19 +193,25 @@ export default function AdminDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [activeTab, editIdParam, products, loading, editingProduct?.id, toast]);
+  }, [activeTab, editIdParam, editingProduct?.id, toast]);
 
   const clearProductEditQuery = () => {
     if (!searchParams.get("edit") && !searchParams.get("kind")) return;
     setSearchParams(buildDashboardSearchParams(searchParams, { edit: null, kind: null }), { replace: true });
   };
 
-  const handleProductSave = () => {
-    setEditingProduct(null);
-    openedEditFromUrlRef.current = null;
-    clearProductEditQuery();
-    loadData();
-  };
+  const handleProductSave = createProductSaveHandler({
+    setProducts,
+    snapshotsRef: optimisticSnapshotsRef,
+    toast,
+    onCloseEdit: () => {
+      setEditingProduct(null);
+      openedEditFromUrlRef.current = null;
+      clearProductEditQuery();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    loadData,
+  });
 
   const handleProductCancel = () => {
     setEditingProduct(null);
@@ -322,7 +321,7 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="px-2 sm:px-4 lg:px-6 py-6">
+      <div className="px-2 sm:px-4 lg:px-6 py-4 sm:py-5">
         <div className="mb-5">
           <AdminSearchBar onSelectProduct={handleAdminSearchProductSelect} onSelectCategory={handleAdminSearchCategorySelect} />
         </div>
@@ -339,6 +338,7 @@ export default function AdminDashboard() {
             {activeTab === "products" && (
               <div>
                 <ProductForm
+                  key={editingProduct?.id ?? "create"}
                   product={editingProduct}
                   categories={categories}
                   animeCategories={animeCategories}
@@ -347,14 +347,28 @@ export default function AdminDashboard() {
                 />
                 <ProductList
                   products={products}
-                  onEdit={(p) => {
-                    setEditingProduct(p);
-                    openedEditFromUrlRef.current = p?.id ?? null;
-                    if (p?.id != null) {
-                      setSearchParams(buildDashboardSearchParams(searchParams, { edit: String(p.id), kind: null }), {
-                        replace: true,
-                      });
+                  onEdit={async (p) => {
+                    if (p?.id == null) {
+                      setEditingProduct(p);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                      return;
                     }
+                    try {
+                      const res = await fetch(`${API}/products/${p.id}`, { credentials: "include" });
+                      if (res.ok) {
+                        setEditingProduct(await res.json());
+                      } else {
+                        setEditingProduct(p);
+                        toast.error("Could not refresh product; showing list data");
+                      }
+                    } catch {
+                      setEditingProduct(p);
+                      toast.error("Could not refresh product; showing list data");
+                    }
+                    openedEditFromUrlRef.current = p.id;
+                    setSearchParams(buildDashboardSearchParams(searchParams, { edit: String(p.id), kind: null }), {
+                      replace: true,
+                    });
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                   onDelete={loadData}

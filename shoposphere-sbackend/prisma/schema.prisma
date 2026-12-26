@@ -112,6 +112,9 @@ model Product {
   animeSeries         String?        @db.VarChar(191)
   showHardprintVideo  Boolean        @default(false)
   hardprintVideoUrl   String?        @db.VarChar(500)
+  showFrameSizeOptions Boolean       @default(true)
+  frameBasePrice      Float?
+  showFrameDesign     Boolean        @default(false)
 
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt

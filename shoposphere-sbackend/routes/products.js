@@ -1,6 +1,6 @@
 import express from "express";
 import { requireRole } from "../utils/auth.js";
-import { uploadProductMedia, getImageUrl, getVideoUrl, getProductImageMeta } from "../utils/upload.js";
+import { uploadProductMedia, getImageUrl, getVideoUrl, getProductImageMetasParallel } from "../utils/upload.js";
 import { deleteCloudinaryImage } from "../utils/cloudinaryStorage.js";
 import prisma from "../prisma.js";
 import { cacheMiddleware, invalidateCache } from "../utils/cache.js";
@@ -16,9 +16,9 @@ import {
 } from "../utils/hardprintVideo.js";
 import {
   formatPrismaProductError,
-  sanitizeImageMetaList,
   toJsonTextField,
 } from "../utils/jsonDb.js";
+import { alignImageMetasToUrls, resolveOrderedImageUrls } from "../utils/productImageOrder.js";
 
 const router = express.Router();
 const COLOR_UPLOAD_TOKEN_PREFIX = "__COLOR_UPLOAD_";
@@ -104,6 +104,8 @@ function normalizeProductResponse(p) {
     isActive: p.isActive !== false,
     showHardprintVideo: Boolean(p.showHardprintVideo),
     hardprintVideoUrl: p.hardprintVideoUrl || null,
+    showFrameSizeOptions: p.showFrameSizeOptions !== false,
+    frameBasePrice: p.frameBasePrice != null ? Number(p.frameBasePrice) : null,
     beforeImage: p.beforeImage || null,
     afterImage: p.afterImage || null,
     returnExchangeInfo: p.returnExchangeInfo || null,
@@ -208,14 +210,31 @@ function didVariantSpecifyColor(v) {
   return Boolean(v.colorId || v.colorKey || v.colorName);
 }
 
+function resolveProductImageUrls({ orderedImageUrls, existingImages, uploadedImageUrls, colorsToCreate }) {
+  let imageUrls =
+    orderedImageUrls ?? [...parseJsonArray(existingImages), ...(uploadedImageUrls || [])].filter(Boolean);
+  if (colorsToCreate?.length > 0) {
+    const primaryUrls = (colorsToCreate[0]?.photoUrls || []).filter(Boolean);
+    if (primaryUrls.length > 0) {
+      imageUrls = primaryUrls;
+    } else if (!imageUrls.length) {
+      imageUrls = [...new Set(colorsToCreate.flatMap((c) => c.photoUrls || []).filter(Boolean))];
+    }
+  }
+  return imageUrls;
+}
+
 async function resolveColorPhotos(colorsToCreate = [], colorPhotoFiles = []) {
   if (!colorsToCreate.length) return colorsToCreate;
 
-  const uploadedUrls = [];
-  for (const file of colorPhotoFiles) {
-    const url = await getImageUrl(file);
-    uploadedUrls.push(url);
-  }
+  const uploadedUrls = await Promise.all(
+    (colorPhotoFiles || []).map((file) =>
+      getImageUrl(file).catch((err) => {
+        console.error("Color photo upload failed:", err?.message || err);
+        return "";
+      })
+    )
+  );
 
   const resolveUploadToken = (value) => {
     if (!(typeof value === "string" && value.startsWith(COLOR_UPLOAD_TOKEN_PREFIX) && value.endsWith("__"))) {
@@ -240,36 +259,6 @@ async function resolveColorPhotos(colorsToCreate = [], colorPhotoFiles = []) {
       photoUrl: resolvedUrls[0] || "",
     };
   });
-}
-
-function resolveOrderedImageUrls({ existingImages, uploadedImageUrls = [], imageOrder }) {
-  const orderedItems = parseJsonArray(imageOrder);
-  if (!orderedItems.length) {
-    return null;
-  }
-
-  const orderedUrls = [];
-  for (const item of orderedItems) {
-    if (item?.type === "existing") {
-      const value = String(item.value || "").trim();
-      if (value) orderedUrls.push(value);
-      continue;
-    }
-
-    if (item?.type === "new") {
-      const idx = Number(item.index);
-      if (Number.isInteger(idx) && idx >= 0 && idx < uploadedImageUrls.length) {
-        orderedUrls.push(uploadedImageUrls[idx]);
-      }
-    }
-  }
-
-  if (orderedUrls.length > 0) {
-    return orderedUrls.filter(Boolean);
-  }
-
-  const fallbackExisting = parseJsonArray(existingImages);
-  return [...fallbackExisting, ...uploadedImageUrls].filter(Boolean);
 }
 
 // Get all products (public) - Cached 5 min. Supports ?ids=1,2,3 for bulk fetch (preserves order).
@@ -644,6 +633,8 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       afterImageUrl,
       showHardprintVideo,
       hardprintVideoUrl,
+      showFrameSizeOptions,
+      price,
     } = req.body;
 
     let finalBeforeImage = beforeImageUrl ? String(beforeImageUrl).trim() : null;
@@ -663,20 +654,18 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       existingUrl: null,
     });
 
+    const creatingFrame = isAnimeFrame === "true" || isAnimeFrame === true;
+    const frameSizeOptionsVisible =
+      showFrameSizeOptions === undefined
+        ? true
+        : showFrameSizeOptions !== "false" && showFrameSizeOptions !== false;
+    const parsedFrameBasePrice =
+      price != null && price !== "" ? parseFloat(price) : NaN;
+
     // Upload images — Sharp → WebP → Cloudinary; collect ImageMeta objects
     const imageFiles = req.files?.images || [];
-    const uploadedImageMetas = [];
-    const uploadedImageUrls = [];
-    for (const file of imageFiles) {
-      try {
-        const meta = await getProductImageMeta(file, "new");
-        uploadedImageMetas.push(meta);
-        uploadedImageUrls.push(meta.variants.large);
-      } catch (err) {
-        console.error("Product image upload failed:", err.message);
-        throw err;
-      }
-    }
+    const uploadedImageMetas = await getProductImageMetasParallel(imageFiles, "new");
+    const uploadedImageUrls = uploadedImageMetas.map((m) => m.variants.large);
     const colorPhotoFiles = req.files?.colorPhotos || [];
     // Upload videos; existingVideos can provide initial URLs (e.g. duplicate)
     let videoUrls = [];
@@ -718,15 +707,14 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       uploadedImageUrls,
       imageOrder,
     });
-    let imageUrls = orderedImageUrls ?? [];
-    if (colorsToCreate.length > 0) {
-      imageUrls = imageUrls.length > 0 ? imageUrls : [...new Set(colorsToCreate.flatMap((c) => c.photoUrls || []).filter(Boolean))];
-    }
-    // Build imagesMeta: only new uploads have metadata; existing URLs have none
+    const imageUrls = resolveProductImageUrls({
+      orderedImageUrls,
+      existingImages,
+      uploadedImageUrls,
+      colorsToCreate,
+    });
     const newMetaByUrl = new Map(uploadedImageMetas.map((m) => [m.variants.large, m]));
-    const imagesMeta = sanitizeImageMetaList(
-      imageUrls.map((url) => newMetaByUrl.get(url)).filter(Boolean)
-    );
+    const imagesMeta = alignImageMetasToUrls(imageUrls, [], [], newMetaByUrl);
 
     const categoryIdsArray = parseJsonArray(categoryIds);
     const categoryIdsNumeric = categoryIdsArray
@@ -790,6 +778,15 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
           animeSeries: animeSeries ? String(animeSeries).trim() : null,
           showHardprintVideo: hardprintFields.showHardprintVideo,
           hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
+          ...(creatingFrame
+            ? {
+                showFrameSizeOptions: frameSizeOptionsVisible,
+                frameBasePrice:
+                  Number.isFinite(parsedFrameBasePrice) && parsedFrameBasePrice > 0
+                    ? parsedFrameBasePrice
+                    : variantsToCreate[0]?.price ?? null,
+              }
+            : {}),
           categories: {
             create: categoryIdsNumeric.map((categoryId) => ({
               categoryId,
@@ -908,6 +905,8 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       removeAfterImage,
       showHardprintVideo,
       hardprintVideoUrl,
+      showFrameSizeOptions,
+      price,
     } = req.body;
 
     const existingProduct = await prisma.product.findUnique({
@@ -917,6 +916,11 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
     if (!existingProduct) {
       return res.status(404).json({ message: "Product not found" });
     }
+
+    const updatingFrame =
+      isAnimeFrame !== undefined
+        ? isAnimeFrame === "true" || isAnimeFrame === true
+        : Boolean(existingProduct.isAnimeFrame);
 
     let finalBeforeImage = existingProduct.beforeImage;
     if (removeBeforeImage === "true" || removeBeforeImage === true) {
@@ -938,18 +942,8 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
 
     // Handle images — Sharp → WebP → Cloudinary; collect ImageMeta objects
     const imageFiles = req.files?.images || [];
-    const uploadedImageMetas = [];
-    const uploadedImageUrls = [];
-    for (const file of imageFiles) {
-      try {
-        const meta = await getProductImageMeta(file, req.params.id);
-        uploadedImageMetas.push(meta);
-        uploadedImageUrls.push(meta.variants.large);
-      } catch (err) {
-        console.error("Product image upload failed:", err.message);
-        throw err;
-      }
-    }
+    const uploadedImageMetas = await getProductImageMetasParallel(imageFiles, req.params.id);
+    const uploadedImageUrls = uploadedImageMetas.map((m) => m.variants.large);
     const colorPhotoFiles = req.files?.colorPhotos || [];
     // Handle videos
     let videoUrls = parseJsonArray(existingVideos);
@@ -985,20 +979,20 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       uploadedImageUrls,
       imageOrder,
     });
-    let imageUrls = orderedImageUrls ?? [...parseJsonArray(existingImages), ...uploadedImageUrls];
-    if (colorsToCreate.length > 0) {
-      imageUrls = imageUrls.length > 0 ? imageUrls : [...new Set(colorsToCreate.flatMap((c) => c.photoUrls || []).filter(Boolean))];
-    }
+    const imageUrls = resolveProductImageUrls({
+      orderedImageUrls,
+      existingImages,
+      uploadedImageUrls,
+      colorsToCreate,
+    });
 
-    // Merge existing imagesMeta with newly uploaded metas
-    const existingMetas = existingProduct.imagesMeta ? JSON.parse(existingProduct.imagesMeta) : [];
     const newMetaByUrl = new Map(uploadedImageMetas.map((m) => [m.variants.large, m]));
-    // Keep existing metas whose URL is still in imageUrls; add new metas for newly uploaded URLs
-    const keptExisting = existingMetas.filter((m) => imageUrls.includes(m.variants?.large));
-    const addedNew = imageUrls
-      .map((url) => newMetaByUrl.get(url))
-      .filter(Boolean);
-    const mergedMetas = [...keptExisting, ...addedNew];
+    const mergedMetas = alignImageMetasToUrls(
+      imageUrls,
+      existingProduct.images,
+      existingProduct.imagesMeta ? JSON.parse(existingProduct.imagesMeta) : [],
+      newMetaByUrl
+    );
 
     const skuSet = new Set();
     for (const v of variantsToCreate) {
@@ -1056,6 +1050,20 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
           animeSeries: animeSeries !== undefined ? (animeSeries ? String(animeSeries).trim() : null) : existingProduct.animeSeries,
           showHardprintVideo: hardprintFields.showHardprintVideo,
           hardprintVideoUrl: hardprintFields.hardprintVideoUrl,
+          ...(updatingFrame && showFrameSizeOptions !== undefined
+            ? {
+                showFrameSizeOptions:
+                  showFrameSizeOptions !== "false" && showFrameSizeOptions !== false,
+              }
+            : {}),
+          ...(updatingFrame && price !== undefined
+            ? {
+                frameBasePrice: (() => {
+                  const parsed = parseFloat(price);
+                  return Number.isFinite(parsed) && parsed > 0 ? parsed : existingProduct.frameBasePrice;
+                })(),
+              }
+            : {}),
           categories: {
             create: categoryIdsArray.map((categoryId) => ({
               categoryId: Number(categoryId),
