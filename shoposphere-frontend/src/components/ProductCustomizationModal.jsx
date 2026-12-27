@@ -63,7 +63,10 @@ export default function ProductCustomizationModal({
   const [errors, setErrors] = useState({});
   const [adding, setAdding] = useState(false);
 
-  const hideFrameSizes = useMemo(() => productBelongsToMagicJewellery(product), [product]);
+  const hideFrameSizes = useMemo(() => {
+    if (product?.isAnimeFrame && product?.showFrameSizeOptions === false) return true;
+    return productBelongsToMagicJewellery(product);
+  }, [product]);
 
   const showFrameDesignPicker = useMemo(() => {
     const settings = normalizeCustomizationSettings(product?.customizationSettings);

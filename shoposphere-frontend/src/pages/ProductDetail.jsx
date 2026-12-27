@@ -238,6 +238,15 @@ export default function ProductDetail() {
 
   const showIlluminationSlider = Boolean(product?.beforeImage && product?.afterImage);
 
+  useEffect(() => {
+    if (!product || !isAnimeFrame || showFrameSizesOnPdp) return;
+    if (!sizeOptions.length) return;
+    setSelectedSize((prev) => {
+      if (prev && sizeOptions.some((s) => s.id === prev.id)) return prev;
+      return pickPreferredSize(sizeOptions);
+    });
+  }, [product, isAnimeFrame, showFrameSizesOnPdp, sizeOptions]);
+
   const colorOptions = useMemo(() => {
     if (!Array.isArray(product?.colors)) return [];
     return [...product.colors].sort((a, b) => Number(a.order || 0) - Number(b.order || 0));
@@ -1065,7 +1074,7 @@ export default function ProductDetail() {
                         )}
                       </div>
                     </div>
-                  ) : !product.hasSinglePrice && sizeOptions.length ? (
+                  ) : showFrameSizesOnPdp && !product.hasSinglePrice && sizeOptions.length ? (
                     <div className="space-y-3" id="product-size-guide">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <h3 className="text-xs font-bold uppercase tracking-widest text-[#1a1c1d]">Select size</h3>
@@ -1110,7 +1119,8 @@ export default function ProductDetail() {
                         })}
                       </div>
                     </div>
-                  ) : !product.hasSinglePrice ? (
+                  ) : !product.hasSinglePrice &&
+                    !(isAnimeFrame && !showFrameSizesOnPdp && sizeOptions.length > 0) ? (
                     <div className="rounded-xl border border-black/10 px-4 py-3 text-sm font-semibold text-[#474747]">
                       Options for this product are not available.
                     </div>
