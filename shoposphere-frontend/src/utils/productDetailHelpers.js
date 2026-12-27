@@ -112,8 +112,9 @@ export function deriveSizeOptionsFromVariants(variants = []) {
 
 export function pickPreferredSize(sizes = []) {
   if (!Array.isArray(sizes) || sizes.length === 0) return null;
-  const inStock = sizes.find((s) => Math.max(0, Number(s?.stock ?? 0)) > 0);
-  return inStock || sizes[0] || null;
+  const inStock = sizes.filter((s) => Math.max(0, Number(s?.stock ?? 0)) > 0);
+  const pool = inStock.length > 0 ? inStock : sizes;
+  return getCheapestSizeOption(pool);
 }
 
 export function parseWeightOptions(product) {
