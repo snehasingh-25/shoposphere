@@ -238,15 +238,6 @@ export default function ProductDetail() {
 
   const showIlluminationSlider = Boolean(product?.beforeImage && product?.afterImage);
 
-  useEffect(() => {
-    if (!product || !isAnimeFrame || showFrameSizesOnPdp) return;
-    if (!sizeOptions.length) return;
-    setSelectedSize((prev) => {
-      if (prev && sizeOptions.some((s) => s.id === prev.id)) return prev;
-      return pickPreferredSize(sizeOptions);
-    });
-  }, [product, isAnimeFrame, showFrameSizesOnPdp, sizeOptions]);
-
   const colorOptions = useMemo(() => {
     if (!Array.isArray(product?.colors)) return [];
     return [...product.colors].sort((a, b) => Number(a.order || 0) - Number(b.order || 0));
@@ -264,6 +255,15 @@ export default function ProductDetail() {
     }
     return Array.isArray(product?.sizes) ? product.sizes : [];
   }, [product?.variants, product?.sizes, selectedColorId]);
+
+  useEffect(() => {
+    if (!product || !isAnimeFrame || showFrameSizesOnPdp) return;
+    if (!sizeOptions.length) return;
+    setSelectedSize((prev) => {
+      if (prev && sizeOptions.some((s) => s.id === prev.id)) return prev;
+      return pickPreferredSize(sizeOptions);
+    });
+  }, [product, isAnimeFrame, showFrameSizesOnPdp, sizeOptions]);
 
   const images = useMemo(() => normalizeImageList(product?.images), [product?.images]);
   const imagesMeta = useMemo(() => parseImagesMeta(product?.imagesMeta), [product?.imagesMeta]);
