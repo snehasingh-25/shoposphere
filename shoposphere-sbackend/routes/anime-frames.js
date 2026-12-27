@@ -14,6 +14,7 @@ import {
   toJsonTextField,
 } from "../utils/jsonDb.js";
 import { alignImageMetasToUrls, resolveOrderedImageUrls } from "../utils/productImageOrder.js";
+import { attachReviewStatsToProducts, withReviewStats, getReviewStatsMap } from "../utils/reviewStats.js";
 
 const router = express.Router();
 
@@ -174,7 +175,9 @@ router.get("/", publicBrowseRateLimiter, cacheMiddleware(5 * 60 * 1000), async (
       orderBy: [{ order: "asc" }, { createdAt: "desc" }],
     });
 
-    res.json(products.map(normalizeAnimeFrameProduct));
+    const normalized = products.map(normalizeAnimeFrameProduct);
+    const withStats = await attachReviewStatsToProducts(normalized);
+    res.json(withStats);
   } catch (error) {
     console.error("Error fetching anime frames:", error);
     res.status(500).json({ error: error.message });
@@ -211,7 +214,9 @@ router.get("/all", requireRole("admin"), async (req, res) => {
       orderBy: [{ order: "asc" }, { createdAt: "desc" }],
     });
 
-    res.json(products.map(normalizeAnimeFrameProduct));
+    const normalized = products.map(normalizeAnimeFrameProduct);
+    const withStats = await attachReviewStatsToProducts(normalized);
+    res.json(withStats);
   } catch (error) {
     console.error("Error fetching all anime frames for admin:", error);
     res.status(500).json({ error: error.message });
@@ -238,7 +243,8 @@ router.get("/:id", async (req, res) => {
       return res.status(404).json({ error: "Anime frame product not found" });
     }
 
-    res.json(normalizeAnimeFrameProduct(product));
+    const statsMap = await getReviewStatsMap([product.id]);
+    res.json(withReviewStats(normalizeAnimeFrameProduct(product), statsMap));
   } catch (error) {
     console.error("Error fetching single anime frame:", error);
     res.status(500).json({ error: error.message });

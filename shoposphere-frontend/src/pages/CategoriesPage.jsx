@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearchParams, useNavigate, useLocation } from "react-router-dom";
+import { useParams, useSearchParams, useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { API } from "../api";
 import { shuffleArray } from "../utils/shuffle";
 import { Link } from "react-router-dom";
@@ -310,6 +310,7 @@ export default function CategoriesPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const trendingFilter = searchParams.get("trending") === "true";
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -405,13 +406,16 @@ export default function CategoriesPage() {
     };
   }, [slug, selectedCategory?.name, trendingFilter]);
 
-  // When a user navigates to a category, land directly on products grid
+  // When a user navigates forward to a category, land on the products grid (not on browser back).
   useEffect(() => {
+    if (navigationType === "POP") {
+      return undefined;
+    }
     const target = slug ? categoryProductsRef.current : allProductsRef.current;
-    if (!target) return;
+    if (!target) return undefined;
     const t = setTimeout(() => scrollToSectionWithOffset(target), 160);
     return () => clearTimeout(t);
-  }, [slug, selectedCategory?.id, trendingFilter]);
+  }, [slug, selectedCategory?.id, trendingFilter, navigationType]);
 
   useEffect(() => {
     fetch(`${API}/categories`)

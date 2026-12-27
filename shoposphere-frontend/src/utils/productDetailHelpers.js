@@ -150,6 +150,41 @@ export function getCheapestSizeOption(sizeOptions) {
   return sizeOptions.reduce((a, b) => (Number(a.price) <= Number(b.price) ? a : b));
 }
 
+/**
+ * Selling + MRP for product cards — matches PDP when frame size UI is hidden.
+ * @param {object | null | undefined} product
+ * @param {Array<{ price: number, originalPrice?: number | null }>} normalizedSizes
+ * @returns {{ selling: number, mrp: number | null } | null}
+ */
+export function getStorefrontCardPriceInfo(product, normalizedSizes = []) {
+  if (!product) return null;
+
+  const hideFrameSizes =
+    Boolean(product.isAnimeFrame) && product.showFrameSizeOptions === false;
+  if (hideFrameSizes) {
+    const base =
+      product.frameBasePrice != null && product.frameBasePrice !== ""
+        ? Number(product.frameBasePrice)
+        : null;
+    if (base != null && Number.isFinite(base)) {
+      const mrp =
+        product.originalPrice != null && product.originalPrice !== ""
+          ? Number(product.originalPrice)
+          : null;
+      return { selling: base, mrp: Number.isFinite(mrp) ? mrp : null };
+    }
+  }
+
+  if (!Array.isArray(normalizedSizes) || normalizedSizes.length === 0) return null;
+  const withMrp = normalizedSizes.map((s) => ({
+    selling: parseFloat(s.price),
+    mrp: s.originalPrice != null && s.originalPrice !== "" ? parseFloat(s.originalPrice) : null,
+  }));
+  const minSelling = Math.min(...withMrp.map((x) => x.selling));
+  const minWithMrp = withMrp.find((x) => x.selling === minSelling);
+  return minWithMrp ? { selling: minWithMrp.selling, mrp: minWithMrp.mrp } : { selling: minSelling, mrp: null };
+}
+
 export function formatInr(amount) {
   return `₹${Number(amount).toLocaleString("en-IN")}`;
 }

@@ -18,7 +18,8 @@ export default function StarRating({
   const displayValue = hoverValue !== null ? hoverValue : value;
   const isInteractive = !!onChange && !readonly;
 
-  const sizeClass = size === "sm" ? "w-4 h-4" : size === "lg" ? "w-7 h-7" : "w-5 h-5";
+  const sizeClass =
+    size === "xs" ? "w-3 h-3" : size === "sm" ? "w-4 h-4" : size === "lg" ? "w-7 h-7" : "w-5 h-5";
 
   return (
     <div

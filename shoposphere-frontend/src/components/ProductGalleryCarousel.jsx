@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getImageSrc, getImageSrcSet, getImageSizes } from "../utils/imageUrl";
 import HangFrameVideo from "./HangFrameVideo";
 import { initializeInstagramEmbeds } from "../utils/instagramEmbed";
+import ProductImageLightbox from "./ProductImageLightbox";
 
 const SWIPE_THRESHOLD_PX = 36;
 const TRANSITION_MS = 260;
@@ -12,6 +13,7 @@ function GallerySlideContent({
   isActive,
   galleryVideoRef,
   instagramUrl,
+  onOpenZoom,
 }) {
   if (!item) {
     return (
@@ -81,17 +83,46 @@ function GallerySlideContent({
     );
   }
 
+  const largeSrc = getImageSrc(item.meta || item.url, "large");
+  const zoomSrc = getImageSrc(item.meta || item.url, "original");
+  const srcSet = getImageSrcSet(item.meta);
+
   return (
-    <img
-      src={getImageSrc(item.meta || item.url, "large")}
-      srcSet={getImageSrcSet(item.meta)}
-      sizes={getImageSizes("gallery-main")}
-      alt={productName}
-      className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-      decoding="async"
-      loading={isActive ? "eager" : "lazy"}
-      draggable={false}
-    />
+    <div className="absolute inset-0 group/gallery-img">
+      <img
+        src={largeSrc}
+        srcSet={srcSet}
+        sizes={getImageSizes("gallery-main")}
+        alt={productName}
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+        decoding="async"
+        loading={isActive ? "eager" : "lazy"}
+        draggable={false}
+      />
+      {isActive && onOpenZoom ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenZoom({
+              src: zoomSrc,
+              srcSet,
+              sizes: getImageSizes("gallery-main"),
+              alt: productName,
+            });
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-3 right-3 z-20 flex items-center gap-1.5 rounded-full bg-black/55 text-white px-3 py-2 text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm border border-white/15 opacity-90 hover:opacity-100 hover:bg-black/70 transition-all shadow-lg pointer-events-auto md:opacity-0 md:group-hover/gallery-img:opacity-100 focus:opacity-100"
+          aria-label="Zoom product image"
+        >
+          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <circle cx="11" cy="11" r="7" />
+            <path strokeLinecap="round" d="M21 21l-4.35-4.35M11 8v6M8 11h6" />
+          </svg>
+          Zoom
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -103,6 +134,7 @@ export default function ProductGalleryCarousel({
   galleryVideoRef,
   overlay = null,
 }) {
+  const [lightbox, setLightbox] = useState(null);
   const viewportRef = useRef(null);
   const trackRef = useRef(null);
   const dragRef = useRef({
@@ -179,7 +211,7 @@ export default function ProductGalleryCarousel({
 
   const onPointerDown = (e) => {
     if (media.length <= 1 || e.button > 0) return;
-    if (e.target.closest("button, video, a, input, textarea, label")) return;
+    if (e.target.closest("button, video, a, input, textarea, label, [data-gallery-zoom-btn]")) return;
     dragRef.current = {
       active: true,
       pointerId: e.pointerId,
@@ -276,6 +308,7 @@ export default function ProductGalleryCarousel({
                     isActive={i === activeIndex}
                     galleryVideoRef={galleryVideoRef}
                     instagramUrl={item.type === "instagram" ? item.url : null}
+                    onOpenZoom={item.type === "image" ? setLightbox : undefined}
                   />
                 ) : null}
               </div>
@@ -286,6 +319,16 @@ export default function ProductGalleryCarousel({
           <div className="absolute inset-0 z-10 pointer-events-none">{overlay}</div>
         ) : null}
       </div>
+
+      {lightbox ? (
+        <ProductImageLightbox
+          src={lightbox.src}
+          srcSet={lightbox.srcSet}
+          sizes={lightbox.sizes}
+          alt={lightbox.alt}
+          onClose={() => setLightbox(null)}
+        />
+      ) : null}
     </div>
   );
 }

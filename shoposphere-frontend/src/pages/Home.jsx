@@ -9,6 +9,7 @@ import { useWishlist } from "../context/WishlistContext";
 import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
 import { shuffleArray } from "../utils/shuffle";
+import { filterFrameBrowseProducts } from "../utils/frameBrowseProductFilter";
 import {
   getPrimaryImage,
   getImageSrc,
@@ -168,19 +169,12 @@ export default function Home() {
       if (directMatch) return true;
 
       if (activeCat.isAnimeCategory) {
-        const target = (activeCat.slug || activeCat.name || "").toLowerCase().trim();
-        const targetSlug = target.replace(/\s+/g, "-");
-        const pName = (p.name || "").toLowerCase();
-        const pDesc = (p.description || "").toLowerCase();
-        const pKeywords = (Array.isArray(p.keywords) ? p.keywords.join(" ") : String(p.keywords || "")).toLowerCase();
-        return (
-          pName.includes(target) ||
-          pName.includes(targetSlug) ||
-          pDesc.includes(target) ||
-          pDesc.includes(targetSlug) ||
-          pKeywords.includes(target) ||
-          pKeywords.includes(targetSlug)
-        );
+        return filterFrameBrowseProducts([p], {
+          type: "shop",
+          slug: activeCat.slug,
+          name: activeCat.name,
+          children: activeCat.children || [],
+        }).length > 0;
       }
       return false;
     });

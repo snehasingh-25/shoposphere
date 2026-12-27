@@ -25,6 +25,10 @@ import {
   frameSizesFromProduct,
   parseProductImageList,
 } from "../../utils/adminFrameProduct";
+import {
+  isMagicJewelleryCategory,
+  productBelongsToMagicJewellery,
+} from "../../utils/frameCategoryHero";
 
 // Treat as "edit" only when product has a valid id (duplicate passes product with id null/undefined)
 const isEditProduct = (p) => p && (p.id != null && p.id !== "");
@@ -288,11 +292,17 @@ export default function ProductForm({ product, categories, animeCategories = [],
     return [...new Set(names)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   }, [localAnimeCategories, selectedFrameMainAnimeIds]);
 
+  const hasMagicJewelleryContext = useMemo(() => {
+    if (product && productBelongsToMagicJewellery(product)) return true;
+    return selectedCategoryObjects.some((c) => isMagicJewelleryCategory(c));
+  }, [product, selectedCategoryObjects]);
+
   const isFrameFlow = useMemo(() => {
+    if (hasMagicJewelleryContext) return false;
     if (isEdit) return Boolean(product?.isAnimeFrame);
     const hasFrameBrowseCategory = selectedCategoryObjects.some((c) => c.isAnimeCategory);
     return hasFrameBrowseCategory || Boolean(animeSeries?.trim());
-  }, [isEdit, product?.isAnimeFrame, selectedCategoryObjects, animeSeries]);
+  }, [isEdit, product?.isAnimeFrame, selectedCategoryObjects, animeSeries, hasMagicJewelleryContext]);
 
   const snapshot = useMemo(() => {
     return JSON.stringify({
@@ -393,7 +403,10 @@ export default function ProductForm({ product, categories, animeCategories = [],
       setRemoveAfterImage(false);
       setSelectedCategories(categoryIdsFromProduct(product));
 
-      if (product.isAnimeFrame) {
+      const isWallArtFrameProduct =
+        product.isAnimeFrame && !productBelongsToMagicJewellery(product);
+
+      if (isWallArtFrameProduct) {
         setAnimeSeries(product.animeSeries || "");
         setFrameIsActive(product.isActive !== false);
         setFrameReturnExchangeInfo(product.returnExchangeInfo || DEFAULT_FRAME_RETURN_EXCHANGE);
@@ -403,6 +416,14 @@ export default function ProductForm({ product, categories, animeCategories = [],
         setFrameNewImageFiles([]);
         setFrameGalleryOrder(buildGalleryOrder(frameImages, []));
         setProductVariants([]);
+      } else if (product.isAnimeFrame && productBelongsToMagicJewellery(product)) {
+        setAnimeSeries(product.animeSeries || "");
+        setFrameIsActive(product.isActive !== false);
+        setFrameReturnExchangeInfo(product.returnExchangeInfo || DEFAULT_FRAME_RETURN_EXCHANGE);
+        setFrameSizes(DEFAULT_FRAME_SIZES.map((s) => ({ ...s })));
+        setFrameExistingImages([]);
+        setFrameNewImageFiles([]);
+        setFrameGalleryOrder([]);
       } else {
         setAnimeSeries("");
         setFrameIsActive(true);
@@ -626,6 +647,11 @@ export default function ProductForm({ product, categories, animeCategories = [],
       return;
     }
     
+    if (hasMagicJewelleryContext && !animeSeries.trim()) {
+      toast.error("Please select a sub category for Magic Jewellery");
+      return;
+    }
+
     if (productVariants.length === 0) {
       toast.error("Please add at least one product variant");
       return;
@@ -813,6 +839,17 @@ export default function ProductForm({ product, categories, animeCategories = [],
         formDataToSend.append("videos", file);
       });
       formDataToSend.append("instagramEmbeds", JSON.stringify(instagramEmbeds));
+
+      if (hasMagicJewelleryContext) {
+        formDataToSend.append("isAnimeFrame", "true");
+        formDataToSend.append("price", formData.price);
+        formDataToSend.append(
+          "showFrameSizeOptions",
+          formData.showFrameSizeOptions !== false ? "true" : "false"
+        );
+        formDataToSend.append("animeSeries", animeSeries.trim());
+        formDataToSend.append("isActive", frameIsActive ? "true" : "false");
+      }
 
       if (beforeFile) {
         formDataToSend.append("beforeImage", beforeFile);
@@ -1249,7 +1286,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div>
                 <label className="block text-sm font-semibold" style={{ color: "var(--foreground)" }}>
-                  Sub category {isFrameFlow ? "*" : "(for frame products)"}
+                  Sub category {isFrameFlow || hasMagicJewelleryContext ? "*" : "(for frame products)"}
                 </label>
                 <p className="text-xs" style={{ color: "var(--muted)" }}>
                   Frame sub categories (Admin → Anime Categories). Required when you add a frame product.
@@ -1311,9 +1348,9 @@ export default function ProductForm({ product, categories, animeCategories = [],
                 </option>
               ))}
             </select>
-            {isFrameFlow && !animeSeries && (
+            {(isFrameFlow || hasMagicJewelleryContext) && !animeSeries && (
               <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
-                Choose a sub category for this frame listing.
+                Choose a sub category for this listing.
               </p>
             )}
           </div>

@@ -6,6 +6,7 @@ import { memo, useMemo, useState } from "react";
 import { useToast } from "../context/ToastContext";
 import { getPrimaryImage, getImageSrc, getImageSrcSet, getImageSizes, parseImagesMeta } from "../utils/imageUrl";
 import StarRating from "./StarRating";
+import { getStorefrontCardPriceInfo } from "../utils/productDetailHelpers";
 function ProductCard({
   product,
   compact = false,
@@ -79,19 +80,7 @@ function ProductCard({
     return [...byLabel.values()];
   }, [product?.sizes, product?.variants]);
 
-  // Get selling price and optional MRP from size variants.
-  const getPriceInfo = () => {
-    if (normalizedSizes.length === 0) return null;
-    const withMrp = normalizedSizes.map((s) => ({
-      selling: parseFloat(s.price),
-      mrp: s.originalPrice != null && s.originalPrice !== "" ? parseFloat(s.originalPrice) : null,
-    }));
-    const minSelling = Math.min(...withMrp.map((x) => x.selling));
-    const minWithMrp = withMrp.find((x) => x.selling === minSelling);
-    return minWithMrp ? { selling: minWithMrp.selling, mrp: minWithMrp.mrp } : { selling: minSelling, mrp: null };
-  };
-
-  const priceInfo = getPriceInfo();
+  const priceInfo = getStorefrontCardPriceInfo(product, normalizedSizes);
   const displayPrice = priceInfo ? priceInfo.selling : null;
   const displayMrp = priceInfo && priceInfo.mrp != null && priceInfo.mrp > displayPrice ? priceInfo.mrp : null;
   const discountPct =
@@ -125,17 +114,17 @@ function ProductCard({
   const lowStock = stock > 0 && stock <= 5;
   const totalReviews = Number(product?.totalReviews ?? 0);
   const averageRating = Number(product?.averageRating ?? 0);
-  const showReviews = totalReviews > 0;
+  const showRatingStars = !compact && (totalReviews > 0 || averageRating > 0);
 
   const badges = useMemo(() => {
     const list = [];
-
-    // Limited Stock (urgent)
+    const customBadge = String(product?.badge || "").trim();
+    if (customBadge) {
+      list.push({ key: "admin-badge", label: customBadge, tone: "custom" });
+    }
     if (lowStock && !outOfStock) list.push({ key: "limited", label: "Limited Stock", tone: "limited" });
-
-    // Keep it clean
-    return list.slice(0, 2);
-  }, [lowStock, outOfStock]);
+    return list.slice(0, 3);
+  }, [product?.badge, lowStock, outOfStock]);
 
   const handleAddToCart = async () => {
     if (outOfStock) {
@@ -242,7 +231,21 @@ function ProductCard({
                         border: "1px solid var(--separator-subtle)",
                         boxShadow: "0 8px 24px -8px rgba(26,28,29,0.12)",
                       }
-                    : {};
+                    : b.tone === "custom"
+                      ? darkCard
+                        ? {
+                            backgroundColor: "rgba(255,255,255,0.92)",
+                            color: "#1a1c1d",
+                            border: "1px solid rgba(255,255,255,0.25)",
+                            boxShadow: "0 8px 24px -8px rgba(0,0,0,0.28)",
+                          }
+                        : {
+                            backgroundColor: "#1a1c1d",
+                            color: "#ffffff",
+                            border: "1px solid rgba(0,0,0,0.08)",
+                            boxShadow: "0 8px 24px -8px rgba(26,28,29,0.12)",
+                          }
+                      : {};
 
                 return (
                   <span
@@ -289,20 +292,10 @@ function ProductCard({
           </h3>
         </Link>
 
-        {showReviews && (
-          <div className={`mt-1 flex items-center gap-1.5 min-w-0 ${compact ? "gap-1" : ""}`}>
-            <StarRating value={averageRating} readonly size="sm" />
-            <span
-              className={`shrink-0 ${darkCard ? "text-zinc-400" : "text-slate-500"} ${compact ? "text-[9px]" : "text-[10px]"}`}
-            >
-              {averageRating.toFixed(1)} ({totalReviews})
-            </span>
-          </div>
-        )}
-
         {displayPrice != null && (
           <div className={`mt-[0.35rem] ${compact ? "text-[0.7875rem]" : "text-[0.9rem]"}`}>
-            <div className="flex flex-wrap items-center gap-[0.225rem]">
+            <div className="flex items-center justify-between gap-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-[0.225rem] min-w-0 flex-1">
               <span
                 className={`font-bold text-[1.0125rem] ${darkCard ? "text-white" : "text-slate-900"}`}
               >
@@ -320,6 +313,20 @@ function ProductCard({
                   )}
                 </>
               )}
+            </div>
+            {showRatingStars ? (
+              <span
+                className="inline-flex shrink-0 items-center gap-0.5 leading-none"
+                title={`${totalReviews} ${totalReviews === 1 ? "review" : "reviews"}`}
+              >
+                <StarRating value={averageRating} readonly size="xs" />
+                <span
+                  className={`text-[9px] font-semibold tabular-nums ${darkCard ? "text-zinc-400" : "text-slate-500"}`}
+                >
+                  {averageRating.toFixed(1)}/5
+                </span>
+              </span>
+            ) : null}
             </div>
           </div>
         )}

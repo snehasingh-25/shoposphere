@@ -15,6 +15,7 @@ import AnimeCategoryRow from "../components/AnimeCategoryRow";
 import AnimeSubCategoryGrid from "../components/AnimeSubCategoryGrid";
 import { FRAMES_LANDING_CATEGORY_SLUG } from "../constants/framesBanners";
 import { isGlowInDarkCategory } from "../utils/glowDarkTheme";
+import { filterFrameBrowseProducts } from "../utils/frameBrowseProductFilter";
 
 function slugToTitle(slug) {
   return slug
@@ -23,64 +24,12 @@ function slugToTitle(slug) {
     .join(" ");
 }
 
-function filterProductsForParentAll(products, mainParent) {
-  if (!mainParent) return products;
-
-  if (mainParent.type === "shop") {
-    const slugs = new Set(
-      [mainParent.slug, ...(mainParent.children || []).map((c) => c.slug)]
-        .filter(Boolean)
-        .map((s) => s.toLowerCase())
-    );
-    return products.filter((p) =>
-      (p.categories || []).some((cat) => {
-        const c = cat.category || cat;
-        return slugs.has((c.slug || "").toLowerCase());
-      })
-    );
-  }
-
-  const children = mainParent.children || [];
-  if (!children.length) {
-    return filterProductsByTerm(products, mainParent.name, mainParent.slug);
-  }
-
-  const seen = new Set();
-  const out = [];
-  for (const p of products) {
-    const matchesParent = filterProductsByTerm([p], mainParent.name, mainParent.slug).length > 0;
-    const matchesChild = children.some(
-      (sub) => filterProductsByTerm([p], sub.name, sub.slug).length > 0
-    );
-    if ((matchesParent || matchesChild) && !seen.has(p.id)) {
-      seen.add(p.id);
-      out.push(p);
-    }
-  }
-  return out;
-}
-
-function filterProductsByTerm(products, term, termSlug) {
-  const target = term.toLowerCase().trim();
-  const targetSlug = (termSlug || target).replace(/\s+/g, "-");
-  return products.filter((p) => {
-    const pSeries = (p.animeSeries || p.series || "").toLowerCase();
-    const pName = (p.name || "").toLowerCase();
-    const pTags = (p.tags || "").toLowerCase();
-    const pDesc = (p.description || "").toLowerCase();
-    const pKeywords = (Array.isArray(p.keywords) ? p.keywords.join(" ") : String(p.keywords || "")).toLowerCase();
-    return (
-      pSeries.includes(target) ||
-      pSeries.includes(targetSlug) ||
-      pName.includes(target) ||
-      pName.includes(targetSlug) ||
-      pTags.includes(target) ||
-      pTags.includes(targetSlug) ||
-      pDesc.includes(target) ||
-      pDesc.includes(targetSlug) ||
-      pKeywords.includes(target) ||
-      pKeywords.includes(targetSlug)
-    );
+/** Legacy series picker on /anime-frames landing — match subcategory name via animeSeries only. */
+function filterProductsByAnimeSeriesTerm(products, term, termSlug) {
+  const parent = { slug: termSlug || term, name: term, type: "anime", children: [] };
+  return filterFrameBrowseProducts(products, parent, {
+    selectedSubSlug: termSlug || "",
+    selectedSubName: term,
   });
 }
 
@@ -285,30 +234,16 @@ export default function AnimeFrames() {
   );
 
   const filteredReadyMadeProducts = useMemo(() => {
-    if (mainParent && selectedSubSlug) {
-      if (mainParent.type === "shop") {
-        const slug = selectedSubSlug.toLowerCase();
-        return readyMadeProducts.filter((p) =>
-          (p.categories || []).some((cat) => {
-            const c = cat.category || cat;
-            return (c.slug || "").toLowerCase() === slug;
-          })
-        );
-      }
-      const sub = (mainParent.children || []).find(
-        (c) => (c.slug || "").toLowerCase() === selectedSubSlug.toLowerCase()
-      );
-      const term = sub?.name || selectedSubName || selectedSubSlug;
-      return filterProductsByTerm(readyMadeProducts, term, selectedSubSlug);
+    if (mainParent) {
+      return filterFrameBrowseProducts(readyMadeProducts, mainParent, {
+        selectedSubSlug,
+        selectedSubName,
+      });
     }
-
-    if (mainParent && !selectedSubSlug) {
-      return filterProductsForParentAll(readyMadeProducts, mainParent);
+    if (selectedSeries !== "All Series") {
+      return filterProductsByAnimeSeriesTerm(readyMadeProducts, selectedSeries, selectedSeriesSlug);
     }
-
-    if (selectedSeries === "All Series") return readyMadeProducts;
-
-    return filterProductsByTerm(readyMadeProducts, selectedSeries, selectedSeriesSlug);
+    return readyMadeProducts;
   }, [
     readyMadeProducts,
     selectedSeries,

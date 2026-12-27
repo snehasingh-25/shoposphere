@@ -175,7 +175,7 @@ router.get("/subcategories/:slug", async (req, res) => {
 // Get a main category with its active children by slug (public)
 router.get("/by-slug/:slug", async (req, res) => {
   try {
-    const category = await prisma.category.findFirst({
+    let category = await prisma.category.findFirst({
       where: {
         slug: req.params.slug,
         parentId: null,
@@ -188,6 +188,22 @@ router.get("/by-slug/:slug", async (req, res) => {
         },
       },
     });
+
+    if (!category) {
+      category = await prisma.category.findFirst({
+        where: {
+          slug: req.params.slug,
+          parentId: null,
+          isAnimeCategory: true,
+        },
+        include: {
+          children: {
+            where: { isActive: true },
+            orderBy: [{ order: "asc" }, { name: "asc" }],
+          },
+        },
+      });
+    }
 
     if (!category) {
       return res.status(404).json({ message: "Category not found" });
