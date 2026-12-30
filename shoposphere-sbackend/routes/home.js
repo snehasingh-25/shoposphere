@@ -7,6 +7,7 @@ import {
   filterBrowsableShopCategories,
   isHiddenFromShopBrowse,
   sortBrowsableCategories,
+  dedupeCategoriesBySlug,
 } from "../utils/categoryBrowse.js";
 
 const router = express.Router();
@@ -91,6 +92,10 @@ function compactHomeProduct(p, statsMap, activeAnimeCategories = []) {
     id: p.id,
     name: p.name,
     images: parseJsonArray(p.images),
+    isAnimeFrame: Boolean(p.isAnimeFrame),
+    showFrameSizeOptions: p.showFrameSizeOptions !== false,
+    frameBasePrice: p.frameBasePrice != null ? Number(p.frameBasePrice) : null,
+    originalPrice: p.originalPrice != null ? Number(p.originalPrice) : null,
     categories: baseCategories,
     colors: (p.colors || []).map((c) => ({
       id: c.id,
@@ -155,6 +160,10 @@ router.get("/", publicBrowseRateLimiter, cacheMiddleware(5 * 60 * 1000), async (
           description: true,
           keywords: true,
           images: true,
+          isAnimeFrame: true,
+          showFrameSizeOptions: true,
+          frameBasePrice: true,
+          originalPrice: true,
           variants: {
             select: {
               id: true,
@@ -252,9 +261,10 @@ router.get("/", publicBrowseRateLimiter, cacheMiddleware(5 * 60 * 1000), async (
       _count: { products: 0 },
     }));
 
-    const shopCategories = sortBrowsableCategories(filterBrowsableShopCategories(categories));
+    const browsableShop = filterBrowsableShopCategories(categories);
     const frameSeriesOnHome = formattedAnimeCategories.filter((c) => !isHiddenFromShopBrowse(c));
-    const allCategories = sortBrowsableCategories([...shopCategories, ...frameSeriesOnHome]);
+    const mergedBrowse = dedupeCategoriesBySlug([...browsableShop, ...frameSeriesOnHome]);
+    const allCategories = sortBrowsableCategories(mergedBrowse);
 
     const productIds = [
       ...products.map((p) => p.id),

@@ -114,20 +114,45 @@ export function deriveFrameCustomizationSizes(product, { hideFrameSizes = false 
   ];
 }
 
+function variantToCartSelection(v) {
+  return {
+    id: v.id,
+    label: String(v.sizeLabel || v.label || "Standard").trim(),
+    price: Number(v.price ?? 0),
+    originalPrice: v.originalPrice != null ? Number(v.originalPrice) : null,
+  };
+}
+
+/** When frame sizes are hidden, match admin frameBasePrice / cheapest SKU — not arbitrary variant order. */
 export function pickCustomizationCartVariant(product, selectedSize, hideFrameSizes) {
   if (!hideFrameSizes && selectedSize?.id) return selectedSize;
+
   const variants = Array.isArray(product?.variants) ? product.variants : [];
+  const withId = variants.filter((v) => v?.id);
+  if (!withId.length) return selectedSize || null;
+
+  if (hideFrameSizes) {
+    const base =
+      product?.frameBasePrice != null && product.frameBasePrice !== ""
+        ? Number(product.frameBasePrice)
+        : null;
+    if (base != null && Number.isFinite(base)) {
+      const priceMatch = withId.find((v) => Math.abs(Number(v.price) - base) < 0.01);
+      if (priceMatch) return variantToCartSelection(priceMatch);
+    }
+    const active = withId.filter((v) => v.isActive !== false);
+    const pool = active.length ? active : withId;
+    const cheapest = pool.reduce((best, v) => {
+      const p = Number(v.price ?? Infinity);
+      if (!best || p < Number(best.price ?? Infinity)) return v;
+      return best;
+    }, null);
+    if (cheapest) return variantToCartSelection(cheapest);
+  }
+
   const preferred =
-    variants.find((v) => v?.id && v.isActive !== false) ||
-    variants.find((v) => v?.id) ||
-    variants[0];
-  if (!preferred?.id) return selectedSize || null;
-  return {
-    id: preferred.id,
-    label: String(preferred.sizeLabel || preferred.label || "Standard").trim(),
-    price: Number(preferred.price ?? 0),
-    originalPrice: preferred.originalPrice != null ? Number(preferred.originalPrice) : null,
-  };
+    withId.find((v) => v.isActive !== false) || withId[0];
+  return variantToCartSelection(preferred);
 }
 
 export function formatDeliveryEta(daysFromNow = 5) {

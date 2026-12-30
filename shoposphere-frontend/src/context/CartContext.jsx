@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import { useToast } from "./ToastContext";
+import { useUserAuth } from "./UserAuthContext";
 import { API } from "../api";
 
 const CartContext = createContext();
@@ -22,12 +23,31 @@ function setStoredSessionId(sessionId) {
   }
 }
 
+function resolveVariantIdForCart(product, selectedSize) {
+  if (selectedSize && selectedSize.id != null && selectedSize.id !== 0) {
+    return selectedSize.id;
+  }
+  const variants = product?.variants;
+  if (Array.isArray(variants) && variants.length > 0) {
+    const inStock = variants.find((v) => Number(v.stock ?? 0) > 0);
+    return (inStock || variants[0]).id;
+  }
+  const sizes = product?.sizes;
+  if (Array.isArray(sizes) && sizes.length > 0) {
+    const sized = sizes.find((s) => s?.id);
+    if (sized?.id) return sized.id;
+  }
+  return null;
+}
+
 export function CartProvider({ children }) {
   const [cartItems, setCartItems] = useState([]);
   const [bundleInfo, setBundleInfo] = useState(null);
   const [financialBreakdown, setFinancialBreakdown] = useState(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const toast = useToast();
+  const { user, loading: authLoading } = useUserAuth();
+  const lastSyncedUserId = useRef(undefined);
 
   const fetchCart = useCallback(async () => {
     const sessionId = getStoredSessionId();
@@ -47,12 +67,52 @@ export function CartProvider({ children }) {
     setFinancialBreakdown(data.financialBreakdown || null);
   }, []);
 
+  const mergeCart = useCallback(async () => {
+    const guestSessionId = getStoredSessionId();
+    const headers = { "Content-Type": "application/json" };
+    if (guestSessionId) headers["X-Cart-Session-Id"] = guestSessionId;
+    try {
+      const res = await fetch(`${API}/cart/merge`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ guestSessionId: guestSessionId || undefined }),
+        credentials: "include",
+      });
+      const data = await res.json();
+      const newSessionId = res.headers.get("X-Cart-Session-Id") || data.sessionId;
+      if (newSessionId) setStoredSessionId(newSessionId);
+      setCartItems(Array.isArray(data.items) ? data.items : []);
+    } catch (err) {
+      console.error("Cart merge error:", err);
+    }
+  }, []);
+
   useEffect(() => {
-    fetchCart().finally(() => setIsLoaded(true));
-  }, [fetchCart]);
+    if (authLoading) return;
+    const userId = user?.id ?? null;
+    if (lastSyncedUserId.current === userId) return;
+
+    let cancelled = false;
+    setIsLoaded(false);
+    (async () => {
+      if (userId) {
+        await mergeCart();
+      }
+      if (!cancelled) await fetchCart();
+      if (!cancelled) {
+        lastSyncedUserId.current = userId;
+        setIsLoaded(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, authLoading, mergeCart, fetchCart]);
 
   const addToCart = async (product, selectedSize, quantity = 1, customizationOrWeight = null, maybeCustomization = null) => {
-    if (!selectedSize) {
+    const variantId = resolveVariantIdForCart(product, selectedSize);
+    if (!variantId) {
       toast.error("Please select a size");
       return false;
     }
@@ -61,7 +121,7 @@ export function CartProvider({ children }) {
     const headers = { "Content-Type": "application/json" };
     if (sessionId) headers["X-Cart-Session-Id"] = sessionId;
 
-    const productSizeId = selectedSize && selectedSize.id !== 0 ? selectedSize.id : null;
+    const productSizeId = variantId;
     const customization =
       maybeCustomization && typeof maybeCustomization === "object"
         ? maybeCustomization
@@ -75,6 +135,7 @@ export function CartProvider({ children }) {
           : [];
     const body = JSON.stringify({
       productId: product.id,
+      variantId,
       productSizeId,
       quantity,
       customName: customization?.customName || null,
@@ -179,26 +240,6 @@ export function CartProvider({ children }) {
 
   const getCartTotal = () => cartItems.reduce((sum, item) => sum + (item.subtotal || 0), 0);
   const getCartCount = () => cartItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
-
-  const mergeCart = useCallback(async () => {
-    const guestSessionId = getStoredSessionId();
-    const headers = { "Content-Type": "application/json" };
-    if (guestSessionId) headers["X-Cart-Session-Id"] = guestSessionId;
-    try {
-      const res = await fetch(`${API}/cart/merge`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ guestSessionId: guestSessionId || undefined }),
-        credentials: "include",
-      });
-      const data = await res.json();
-      const newSessionId = res.headers.get("X-Cart-Session-Id") || data.sessionId;
-      if (newSessionId) setStoredSessionId(newSessionId);
-      setCartItems(Array.isArray(data.items) ? data.items : []);
-    } catch (err) {
-      console.error("Cart merge error:", err);
-    }
-  }, []);
 
   return (
     <CartContext.Provider

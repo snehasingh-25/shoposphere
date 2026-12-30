@@ -23,13 +23,32 @@ function normalizeSizeLabel(label) {
     .replace(/^(\d)X?L$/, (_, n) => `${"X".repeat(Number(n) - 1)}XL`);
 }
 
+/** Admin “Product price” when frame size picker is off — same rule as PDP + product cards. */
+export function usesFrameBaseListPrice(product) {
+  return Boolean(product?.isAnimeFrame) && product?.showFrameSizeOptions === false;
+}
+
+export function getAdminListSellingPrice(product) {
+  if (!usesFrameBaseListPrice(product)) return null;
+  if (product?.frameBasePrice == null || product.frameBasePrice === "") return null;
+  const base = Number(product.frameBasePrice);
+  if (!Number.isFinite(base)) return null;
+  return base;
+}
+
 export function getMinPriceForProduct(p) {
   if (!p) return null;
+  const adminList = getAdminListSellingPrice(p);
+  if (adminList != null) return adminList;
   if (p.hasSinglePrice && p.singlePrice != null) return Number(p.singlePrice);
   if (Array.isArray(p.variants) && p.variants.length)
     return Math.min(...p.variants.map((v) => Number(v.price)));
   if (Array.isArray(p.sizes) && p.sizes.length)
     return Math.min(...p.sizes.map((s) => Number(s.price)));
+  if (p.frameBasePrice != null && p.frameBasePrice !== "") {
+    const base = Number(p.frameBasePrice);
+    if (Number.isFinite(base)) return base;
+  }
   return null;
 }
 
@@ -159,20 +178,13 @@ export function getCheapestSizeOption(sizeOptions) {
 export function getStorefrontCardPriceInfo(product, normalizedSizes = []) {
   if (!product) return null;
 
-  const hideFrameSizes =
-    Boolean(product.isAnimeFrame) && product.showFrameSizeOptions === false;
-  if (hideFrameSizes) {
-    const base =
-      product.frameBasePrice != null && product.frameBasePrice !== ""
-        ? Number(product.frameBasePrice)
+  const adminSelling = getAdminListSellingPrice(product);
+  if (adminSelling != null) {
+    const mrp =
+      product.originalPrice != null && product.originalPrice !== ""
+        ? Number(product.originalPrice)
         : null;
-    if (base != null && Number.isFinite(base)) {
-      const mrp =
-        product.originalPrice != null && product.originalPrice !== ""
-          ? Number(product.originalPrice)
-          : null;
-      return { selling: base, mrp: Number.isFinite(mrp) ? mrp : null };
-    }
+    return { selling: adminSelling, mrp: Number.isFinite(mrp) ? mrp : null };
   }
 
   if (!Array.isArray(normalizedSizes) || normalizedSizes.length === 0) return null;
@@ -259,6 +271,17 @@ export function resolveDisplayedPricing(product, selectedWeight, selectedSize, s
   } else if (product?.hasSinglePrice && product?.singlePrice != null) {
     selling = Number(product.singlePrice);
     mrp = product.originalPrice != null && product.originalPrice !== "" ? Number(product.originalPrice) : null;
+  } else if (
+    product?.frameBasePrice != null &&
+    product.frameBasePrice !== "" &&
+    !sizeOptions.length &&
+    !selectedWeight
+  ) {
+    selling = Number(product.frameBasePrice);
+    mrp =
+      product?.originalPrice != null && product.originalPrice !== ""
+        ? Number(product.originalPrice)
+        : null;
   } else if (sizeOptions.length) {
     const minSize = getCheapestSizeOption(sizeOptions);
     if (minSize) {

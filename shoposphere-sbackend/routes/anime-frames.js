@@ -100,9 +100,12 @@ function normalizeAnimeFrameProduct(p) {
     keywords: p.keywords ? parseJsonArray(p.keywords) : [],
     categories: p.categories ? p.categories.map((pc) => pc.category) : [],
     sizes: deriveSizesFromVariants(p.variants || []),
-    minPrice: (p.variants || []).length > 0
-      ? Math.min(...p.variants.map((v) => Number(v.price || 0)))
-      : (p.originalPrice || 599),
+    minPrice:
+      p.showFrameSizeOptions === false && p.frameBasePrice != null
+        ? Number(p.frameBasePrice)
+        : (p.variants || []).length > 0
+          ? Math.min(...p.variants.map((v) => Number(v.price || 0)))
+          : (p.originalPrice || 599),
     isCustomizable: Boolean(p.isCustomizable),
     customizationLabel: p.customizationLabel || null,
     customizationSettings:
@@ -377,9 +380,7 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
     }
 
     const metaForDb = alignImageMetasToUrls(finalImages, parsedExistingImages, [], newMetaByUrl);
-    const shopExtraIds = parseJsonArray(categoryIds)
-      .map((id) => Number(id))
-      .filter((id) => Number.isFinite(id) && id > 0);
+    const shopExtraIds = await resolveProductCategoryIds(parseJsonArray(categoryIds));
     await assertShopCategoryIdsExist([animeCat.id, ...shopExtraIds]);
 
     // 6–7. Create product, variants, and shop category links in one transaction

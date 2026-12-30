@@ -132,11 +132,31 @@ export default function ProductCustomizationModal({
   );
 
   const unitPrice = useMemo(() => {
-    const base = Number(cartVariant?.price || product?.price || 0);
+    const hideSizes =
+      (product?.isAnimeFrame && product?.showFrameSizeOptions === false) ||
+      productBelongsToMagicJewellery(product);
+    let base = Number(cartVariant?.price || product?.price || 0);
+    if (
+      hideSizes &&
+      product?.frameBasePrice != null &&
+      product.frameBasePrice !== "" &&
+      Number.isFinite(Number(product.frameBasePrice))
+    ) {
+      base = Number(product.frameBasePrice);
+    }
     const offset =
       showFrameDesignPicker && selectedDesign ? Number(selectedDesign.priceOffset || 0) : 0;
     return base + offset;
-  }, [cartVariant?.price, product?.price, selectedDesign, showFrameDesignPicker]);
+  }, [
+    cartVariant?.price,
+    product?.price,
+    product?.frameBasePrice,
+    product?.isAnimeFrame,
+    product?.showFrameSizeOptions,
+    product,
+    selectedDesign,
+    showFrameDesignPicker,
+  ]);
 
   const previewImageUrl = localPreviewUrl || uploadedImageUrl;
   const hasUploadedPhoto = Boolean(previewImageUrl);

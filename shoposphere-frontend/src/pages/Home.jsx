@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { API } from "../api";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { MemoReelCarousel as ReelCarousel } from "../components/ReelCarousel";
 import HorizontalProductCarousel from "../components/HorizontalProductCarousel";
 import Categories from "../components/Categories";
@@ -8,7 +8,11 @@ import { useRecentlyViewed } from "../context/RecentlyViewedContext";
 import { useWishlist } from "../context/WishlistContext";
 import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
-import { shuffleArray } from "../utils/shuffle";
+import {
+  HOME_TRENDING_ORDER_KEY,
+  categoryProductsOrderKey,
+  shuffleOrRestoreOrder,
+} from "../utils/shuffle";
 import { filterFrameBrowseProducts } from "../utils/frameBrowseProductFilter";
 import {
   getPrimaryImage,
@@ -18,6 +22,7 @@ import {
 } from "../utils/imageUrl";
 import { categoryDisplayName, isHiddenShopCategory } from "../utils/categoryDisplayName";
 import { isCustomizeYourOwnFrameProduct } from "../utils/customFrameProduct";
+import { getMinPriceForProduct } from "../utils/productDetailHelpers";
 
 function landingPrimaryImage(p) {
   let images = [];
@@ -33,17 +38,8 @@ function landingPrimaryImage(p) {
   return getPrimaryImage(meta, images);
 }
 
-function landingDisplayPrice(p) {
-  if (p?.hasSinglePrice && p.singlePrice != null) return Number(p.singlePrice);
-  if (Array.isArray(p?.sizes) && p.sizes.length > 0) {
-    return Math.min(...p.sizes.map((s) => Number(s.price)));
-  }
-  return null;
-}
-
 export default function Home() {
   const navigate = useNavigate();
-  const location = useLocation();
   const { addToCart } = useCart();
   const toast = useToast();
   const { recentIds } = useRecentlyViewed();
@@ -78,9 +74,11 @@ export default function Home() {
         }
         const cats = Array.isArray(data.categories) ? data.categories : [];
         setCategories(cats.filter((c) => !isHiddenShopCategory(c)));
-        setCategoryProducts({});
-        const list = shuffleArray(Array.isArray(data.products) ? data.products : []).filter(
-          (p) => !isCustomizeYourOwnFrameProduct(p)
+        const list = shuffleOrRestoreOrder(
+          (Array.isArray(data.products) ? data.products : []).filter(
+            (p) => !isCustomizeYourOwnFrameProduct(p)
+          ),
+          HOME_TRENDING_ORDER_KEY
         );
         setProducts(list);
         setReels(Array.isArray(data.reels) ? data.reels : []);
@@ -90,7 +88,7 @@ export default function Home() {
         setLoading((prev) => ({ ...prev, categories: false, products: false, reels: false }));
       });
     return () => ac.abort();
-  }, [location.key]);
+  }, []);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -148,7 +146,13 @@ export default function Home() {
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
-          setCategoryProducts((prev) => ({ ...prev, [activeCat.slug]: shuffleArray(data) }));
+          setCategoryProducts((prev) => ({
+            ...prev,
+            [activeCat.slug]: shuffleOrRestoreOrder(
+              data,
+              categoryProductsOrderKey(activeCat.slug, false)
+            ),
+          }));
         }
       })
       .catch((err) => console.error("Error fetching category products:", err));
@@ -387,7 +391,7 @@ export default function Home() {
                     const primary = landingPrimaryImage(p);
                     const img = primary ? getImageSrc(primary, idx < 2 ? "thumb" : "medium") : null;
                     const imgSrcSet = primary ? getImageSrcSet(primary) : undefined;
-                    const price = landingDisplayPrice(p);
+                    const price = getMinPriceForProduct(p);
                     const productTitle = typeof p.name === "string" ? p.name : "Product";
                     const wishlisted = isInWishlist(p.id);
                     const toggling = togglingId === p.id;

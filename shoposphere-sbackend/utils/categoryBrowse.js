@@ -100,6 +100,44 @@ export function browseCategorySortRank(category) {
   return null;
 }
 
+/** One row per slug when shop DB rows overlap virtual browse rows (100000 + animeCategory.id). */
+export function dedupeCategoriesBySlug(categories = []) {
+  const bySlug = new Map();
+  const score = (cat) => {
+    let s = 0;
+    if (cat?.animeCategoryId != null) s += 8;
+    if (Array.isArray(cat?.children) && cat.children.length > 0) s += 4;
+    if (cat?.isAnimeCategory) s += 2;
+    if (Number(cat?.id) >= 100000) s += 1;
+    return s;
+  };
+
+  for (const c of categories || []) {
+    const slug = String(c?.slug || "").toLowerCase().trim();
+    if (!slug) continue;
+    const prev = bySlug.get(slug);
+    if (!prev || score(c) > score(prev)) {
+      let winner = c;
+      if (
+        (!Array.isArray(winner.children) || winner.children.length === 0) &&
+        Array.isArray(prev?.children) &&
+        prev.children.length > 0
+      ) {
+        winner = { ...c, children: prev.children };
+      }
+      bySlug.set(slug, winner);
+    } else if (
+      prev &&
+      (!Array.isArray(prev.children) || prev.children.length === 0) &&
+      Array.isArray(c.children) &&
+      c.children.length > 0
+    ) {
+      bySlug.set(slug, { ...prev, children: c.children });
+    }
+  }
+  return [...bySlug.values()];
+}
+
 export function sortBrowsableCategories(categories = []) {
   const list = Array.isArray(categories) ? [...categories] : [];
   return list.sort((a, b) => {

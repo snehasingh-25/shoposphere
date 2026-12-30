@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearchParams, useNavigate, useLocation, useNavigationType } from "react-router-dom";
+import { useParams, useSearchParams, useNavigate, useNavigationType } from "react-router-dom";
 import { API } from "../api";
-import { shuffleArray } from "../utils/shuffle";
+import { categoryProductsOrderKey, shuffleOrRestoreOrder } from "../utils/shuffle";
 import { Link } from "react-router-dom";
 import Categories from "../components/Categories";
 import ProductCard from "../components/ProductCard";
@@ -9,6 +9,7 @@ import { FilterSortButtonRow } from "../components/FilterSortButtons";
 import { categoryDisplayName, isHiddenShopCategory } from "../utils/categoryDisplayName";
 import { getCategoryHeroBanners, getCategoryHeroBannersBySlug } from "../utils/frameCategoryHero";
 import CategoryResponsiveHeroBanner from "../components/CategoryResponsiveHeroBanner";
+import { getAdminListSellingPrice } from "../utils/productDetailHelpers";
 
 const SORT_OPTIONS = [
   { value: "default", label: "Featured" },
@@ -19,6 +20,9 @@ const SORT_OPTIONS = [
 ];
 
 function getProductPriceExtent(product) {
+  const adminList = getAdminListSellingPrice(product);
+  if (adminList != null) return { min: adminList, max: adminList };
+
   const variants = product?.variants;
   if (Array.isArray(variants) && variants.length > 0) {
     const prices = variants.map((v) => Number(v.price)).filter((n) => !Number.isNaN(n));
@@ -309,7 +313,6 @@ export default function CategoriesPage() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const location = useLocation();
   const navigationType = useNavigationType();
   const trendingFilter = searchParams.get("trending") === "true";
   const [categories, setCategories] = useState([]);
@@ -465,7 +468,7 @@ export default function CategoriesPage() {
 
     setProducts([]);
     setLoading(false);
-  }, [selectedCategory, slug, trendingFilter, location.key]);
+  }, [selectedCategory, slug, trendingFilter]);
 
   const fetchCategoryProducts = async (categorySlug, trending = false) => {
     setLoading(true);
@@ -482,7 +485,9 @@ export default function CategoriesPage() {
         ? (Array.isArray(data) ? data.filter(p => p.isTrending) : [])
         : (Array.isArray(data) ? data : []);
 
-      setProducts(shuffleArray(filteredData));
+      setProducts(
+        shuffleOrRestoreOrder(filteredData, categoryProductsOrderKey(categorySlug, trending))
+      );
       setProductsFadeKey((k) => k + 1);
     } catch (error) {
       console.error("Error fetching products:", error);
@@ -506,7 +511,9 @@ export default function CategoriesPage() {
         ? (Array.isArray(data) ? data.filter(p => p.isTrending) : [])
         : (Array.isArray(data) ? data : []);
 
-      setProducts(shuffleArray(filteredData));
+      setProducts(
+        shuffleOrRestoreOrder(filteredData, categoryProductsOrderKey(null, trending))
+      );
       setProductsFadeKey((k) => k + 1);
     } catch (error) {
       console.error("Error fetching products:", error);

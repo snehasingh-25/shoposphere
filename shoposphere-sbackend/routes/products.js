@@ -127,6 +127,12 @@ function normalizeProductResponse(p) {
   };
 }
 
+function shopListPriceWhenNoVariants(price, variantsToCreate, creatingFrame) {
+  if (creatingFrame || variantsToCreate.length > 0) return undefined;
+  const parsed = price != null && price !== "" ? parseFloat(price) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 function buildVariantsFromSizes(sizesArray = [], productName = "SKU") {
   return sizesArray
     .filter((size) => String(size?.label || "").trim() !== "")
@@ -699,9 +705,7 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
       ? normalizeVariantInput(variantsArrayRaw, name)
       : buildVariantsFromSizes(sizesArray, name);
 
-    if (!variantsToCreate.length) {
-      return res.status(400).json({ error: "At least one variant is required" });
-    }
+    const shopListPrice = shopListPriceWhenNoVariants(price, variantsToCreate, creatingFrame);
 
     const orderedImageUrls = resolveOrderedImageUrls({
       existingImages,
@@ -790,7 +794,11 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
                     ? parsedFrameBasePrice
                     : variantsToCreate[0]?.price ?? null,
               }
-            : {}),
+            : shopListPrice !== undefined
+              ? { frameBasePrice: shopListPrice }
+              : variantsToCreate.length > 0
+                ? { frameBasePrice: null }
+                : {}),
           categories: {
             create: categoryIdsNumeric.map((categoryId) => ({
               categoryId,
@@ -974,9 +982,11 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
       ? normalizeVariantInput(variantsArrayRaw, name || existingProduct.name)
       : buildVariantsFromSizes(sizesArray, name || existingProduct.name);
 
-    if (!variantsToCreate.length) {
-      return res.status(400).json({ error: "At least one variant is required" });
-    }
+    const shopListPrice = shopListPriceWhenNoVariants(
+      price,
+      variantsToCreate,
+      updatingFrame
+    );
 
     const orderedImageUrls = resolveOrderedImageUrls({
       existingImages,
@@ -1069,6 +1079,11 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
                 })(),
               }
             : {}),
+          ...(!updatingFrame && shopListPrice !== undefined
+            ? { frameBasePrice: shopListPrice }
+            : !updatingFrame && variantsToCreate.length > 0
+              ? { frameBasePrice: null }
+              : {}),
           categories: {
             create: categoryIdsNumeric.map((categoryId) => ({
               categoryId: Number(categoryId),

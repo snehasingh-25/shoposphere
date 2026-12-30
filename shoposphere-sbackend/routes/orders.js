@@ -66,7 +66,13 @@ router.post("/create", formSubmissionRateLimiter, optionalCustomerAuth, async (r
     const addressLat = latitude != null && Number.isFinite(Number(latitude)) ? Number(latitude) : null;
     const addressLng = longitude != null && Number.isFinite(Number(longitude)) ? Number(longitude) : null;
 
-    const items = await getCartItemsForOrder(sessionId);
+    let items;
+    try {
+      items = await getCartItemsForOrder(sessionId, { strict: true });
+    } catch (cartErr) {
+      const status = cartErr.statusCode ?? 400;
+      return res.status(status).json({ error: cartErr.message || "Cart is invalid" });
+    }
     if (!items || items.length === 0) {
       return res.status(400).json({ error: "Cart is empty" });
     }

@@ -31,6 +31,25 @@ import {
 } from "../../utils/frameCategoryHero";
 import { resolveSubmitCategoryIds } from "../../utils/adminCategoryIds";
 
+function dedupeAdminBrowsableCategories(categories) {
+  const bySlug = new Map();
+  const score = (cat) => {
+    let s = 0;
+    if (cat?.animeCategoryId != null) s += 8;
+    if (Array.isArray(cat?.children) && cat.children.length > 0) s += 4;
+    if (cat?.isAnimeCategory) s += 2;
+    if (Number(cat?.id) >= 100000) s += 1;
+    return s;
+  };
+  for (const c of categories || []) {
+    const slug = String(c?.slug || "").toLowerCase().trim();
+    if (!slug) continue;
+    const prev = bySlug.get(slug);
+    if (!prev || score(c) > score(prev)) bySlug.set(slug, c);
+  }
+  return [...bySlug.values()];
+}
+
 // Treat as "edit" only when product has a valid id (duplicate passes product with id null/undefined)
 const isEditProduct = (p) => p && (p.id != null && p.id !== "");
 const SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "XXL"];
@@ -177,6 +196,9 @@ export default function ProductForm({ product, categories, animeCategories = [],
   const [productVariants, setProductVariants] = useState([]);
   const [variantMode, setVariantMode] = useState("color");
   const [existingImages, setExistingImages] = useState([]);
+  const [simpleNewImages, setSimpleNewImages] = useState([]);
+  const [simpleImagePreviews, setSimpleImagePreviews] = useState([]);
+  const [simpleGalleryOrder, setSimpleGalleryOrder] = useState([]);
   const [variantImageDropActiveId, setVariantImageDropActiveId] = useState(null);
   const [videos, setVideos] = useState([]);
   const [existingVideos, setExistingVideos] = useState([]);
@@ -227,6 +249,9 @@ export default function ProductForm({ product, categories, animeCategories = [],
     });
     setProductVariants([]);
     setExistingImages([]);
+    setSimpleNewImages([]);
+    setSimpleImagePreviews([]);
+    setSimpleGalleryOrder([]);
     setSelectedCategories([]);
     setVariantImageDropActiveId(null);
     setVideos([]);
@@ -272,10 +297,44 @@ export default function ProductForm({ product, categories, animeCategories = [],
 
   const browsableCategories = useMemo(() => {
     const list = Array.isArray(categories) ? [...categories] : [];
-    return list
-      .filter((c) => c?.id != null && c.slug !== "anime-frames" && c.slug !== "frames")
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    return dedupeAdminBrowsableCategories(
+      list.filter((c) => c?.id != null && c.slug !== "anime-frames" && c.slug !== "frames")
+    ).sort(
+      (a, b) =>
+        (a.order ?? 0) - (b.order ?? 0) ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+    );
   }, [categories]);
+
+  useEffect(() => {
+    if (!browsableCategories.length) return;
+    const slugToCanonicalId = new Map(
+      browsableCategories.map((c) => [String(c.slug || "").toLowerCase().trim(), Number(c.id)])
+    );
+    const allCats = Array.isArray(categories) ? categories : [];
+    setSelectedCategories((prev) => {
+      const next = [];
+      const seenSlugs = new Set();
+      for (const rawId of prev) {
+        const cat =
+          browsableCategories.find((c) => Number(c.id) === Number(rawId)) ||
+          allCats.find((c) => Number(c.id) === Number(rawId));
+        const slug = String(cat?.slug || "").toLowerCase().trim();
+        if (slug && slugToCanonicalId.has(slug)) {
+          if (seenSlugs.has(slug)) continue;
+          seenSlugs.add(slug);
+          next.push(slugToCanonicalId.get(slug));
+          continue;
+        }
+        const id = Number(rawId);
+        if (Number.isFinite(id) && !next.includes(id)) next.push(id);
+      }
+      if (next.length === prev.length && next.every((id, i) => Number(id) === Number(prev[i]))) {
+        return prev;
+      }
+      return next;
+    });
+  }, [browsableCategories, categories]);
 
   const selectedCategoryObjects = useMemo(
     () =>
@@ -285,28 +344,42 @@ export default function ProductForm({ product, categories, animeCategories = [],
     [browsableCategories, selectedCategories]
   );
 
-  const selectedFrameMainAnimeIds = useMemo(
-    () =>
-      selectedCategoryObjects
-        .filter((c) => c.isAnimeCategory && c.animeCategoryId)
-        .map((c) => c.animeCategoryId),
-    [selectedCategoryObjects]
-  );
+  const selectedFrameMainAnimeIds = useMemo(() => {
+    const ids = [];
+    for (const c of selectedCategoryObjects) {
+      if (c.animeCategoryId) {
+        ids.push(Number(c.animeCategoryId));
+        continue;
+      }
+      if (!c.isAnimeCategory && !isMagicJewelleryCategory(c)) continue;
+      const slug = String(c.slug || "").toLowerCase().trim();
+      const parentAnime = localAnimeCategories.find(
+        (ac) => ac.parentId == null && String(ac.slug || "").toLowerCase().trim() === slug
+      );
+      if (parentAnime?.id) ids.push(Number(parentAnime.id));
+    }
+    return [...new Set(ids.filter((id) => Number.isFinite(id) && id > 0))];
+  }, [selectedCategoryObjects, localAnimeCategories]);
+
+  const hasMagicJewelleryContext = useMemo(() => {
+    if (product && productBelongsToMagicJewellery(product)) return true;
+    return selectedCategoryObjects.some((c) => isMagicJewelleryCategory(c));
+  }, [product, selectedCategoryObjects]);
 
   const frameSubCategoryOptions = useMemo(() => {
     const subs = localAnimeCategories.filter((c) => c.parentId != null);
     const scoped =
       selectedFrameMainAnimeIds.length > 0
         ? subs.filter((c) => selectedFrameMainAnimeIds.includes(c.parentId))
-        : subs;
+        : hasMagicJewelleryContext
+          ? subs.filter((c) => {
+              const parent = localAnimeCategories.find((p) => p.id === c.parentId);
+              return parent && isMagicJewelleryCategory(parent);
+            })
+          : [];
     const names = scoped.map((c) => c.name?.trim()).filter(Boolean);
     return [...new Set(names)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-  }, [localAnimeCategories, selectedFrameMainAnimeIds]);
-
-  const hasMagicJewelleryContext = useMemo(() => {
-    if (product && productBelongsToMagicJewellery(product)) return true;
-    return selectedCategoryObjects.some((c) => isMagicJewelleryCategory(c));
-  }, [product, selectedCategoryObjects]);
+  }, [localAnimeCategories, selectedFrameMainAnimeIds, hasMagicJewelleryContext]);
 
   const isFrameFlow = useMemo(() => {
     if (hasMagicJewelleryContext) return false;
@@ -345,6 +418,8 @@ export default function ProductForm({ product, categories, animeCategories = [],
             ? String(product.variants[0].price)
             : product?.sizes?.[0]?.price != null
             ? String(product.sizes[0].price)
+            : product.frameBasePrice != null
+            ? String(product.frameBasePrice)
             : "",
         badge: product.badge || "",
         isNew: product.isNew || false,
@@ -405,8 +480,15 @@ export default function ProductForm({ product, categories, animeCategories = [],
         }
       }
 
-      setProductVariants([...grouped.values()]);
-  setExistingImages(product.images || []);
+      const variantBlocks = [...grouped.values()];
+      setProductVariants(variantBlocks);
+      const productLevelImages = product.images || [];
+      setExistingImages(productLevelImages);
+      setSimpleNewImages([]);
+      setSimpleImagePreviews([]);
+      setSimpleGalleryOrder(
+        variantBlocks.length === 0 ? buildGalleryOrder(productLevelImages, []) : []
+      );
       setExistingVideos(product.videos && Array.isArray(product.videos) ? product.videos : []);
       setInstagramEmbeds(product.instagramEmbeds && Array.isArray(product.instagramEmbeds) ? product.instagramEmbeds : []);
       setBeforeFile(null);
@@ -670,13 +752,13 @@ export default function ProductForm({ product, categories, animeCategories = [],
       return;
     }
 
-    if (productVariants.length === 0) {
-      toast.error("Please add at least one product variant");
+    if (formData.price !== "" && !(parseFloat(formData.price) > 0)) {
+      toast.error("Please enter a valid product price");
       return;
     }
 
-    if (!(parseFloat(formData.price) > 0)) {
-      toast.error("Please enter a valid product price");
+    if (productVariants.length > 0 && !(parseFloat(formData.price) > 0)) {
+      toast.error("Please enter a valid product price when using variants");
       return;
     }
 
@@ -850,8 +932,37 @@ export default function ProductForm({ product, categories, animeCategories = [],
         if (imageOrder.length) {
           formDataToSend.append("imageOrder", JSON.stringify(imageOrder));
         }
+      } else if (productVariants.length === 0) {
+        const resolvedSimpleOrder = resolveGalleryOrder(
+          simpleGalleryOrder,
+          existingImages,
+          simpleNewImages
+        );
+        const { imageOrder, filesInOrder } = buildImageOrderSubmitPayload(
+          resolvedSimpleOrder,
+          existingImages,
+          simpleNewImages
+        );
+        filesInOrder.forEach((file) => formDataToSend.append("images", file));
+        const orderedExisting = [];
+        for (const item of resolvedSimpleOrder) {
+          if (item.kind === "existing") {
+            const url = existingImages[item.index];
+            if (url) orderedExisting.push(url);
+          }
+        }
+        if (orderedExisting.length > 0) {
+          formDataToSend.append("existingImages", JSON.stringify(orderedExisting));
+        }
+        if (imageOrder.length) {
+          formDataToSend.append("imageOrder", JSON.stringify(imageOrder));
+        }
       } else if (product && existingImages.length > 0) {
         formDataToSend.append("existingImages", JSON.stringify(existingImages));
+      }
+
+      if (!hasMagicJewelleryContext) {
+        formDataToSend.append("price", formData.price || "");
       }
       if (product && existingVideos.length > 0) {
         formDataToSend.append("existingVideos", JSON.stringify(existingVideos));
@@ -937,6 +1048,60 @@ export default function ProductForm({ product, categories, animeCategories = [],
       e.preventDefault();
       formRef.current?.requestSubmit?.();
     }
+  };
+
+  const handleSimpleImagesChange = (files) => {
+    const selected = Array.from(files || []);
+    if (!selected.length) return;
+    const previews = selected.map((f) => URL.createObjectURL(f));
+    setSimpleNewImages((prev) => {
+      const next = [...prev, ...selected];
+      setSimpleGalleryOrder((order) =>
+        appendFilesToGalleryOrder(order, existingImages, prev, selected)
+      );
+      return next;
+    });
+    setSimpleImagePreviews((prev) => [...prev, ...previews]);
+  };
+
+  const removeSimpleNewImage = (imageIndex) => {
+    setSimpleNewImages((prev) => {
+      const nextImages = [...prev];
+      nextImages.splice(imageIndex, 1);
+      setSimpleImagePreviews((prevPreviews) => {
+        const nextPreviews = [...prevPreviews];
+        const removed = nextPreviews.splice(imageIndex, 1)[0];
+        if (removed?.startsWith?.("blob:")) URL.revokeObjectURL(removed);
+        return nextPreviews;
+      });
+      setSimpleGalleryOrder((order) =>
+        (order || [])
+          .filter((item) => !(item.kind === "new" && item.index === imageIndex))
+          .map((item) =>
+            item.kind === "new" && item.index > imageIndex
+              ? { ...item, index: item.index - 1 }
+              : item
+          )
+      );
+      return nextImages;
+    });
+  };
+
+  const removeSimpleExistingImage = (imageIndex) => {
+    setExistingImages((prev) => {
+      const next = [...prev];
+      next.splice(imageIndex, 1);
+      return next;
+    });
+    setSimpleGalleryOrder((order) =>
+      (order || [])
+        .filter((item) => !(item.kind === "existing" && item.index === imageIndex))
+        .map((item) =>
+          item.kind === "existing" && item.index > imageIndex
+            ? { ...item, index: item.index - 1 }
+            : item
+        )
+    );
   };
 
   const addVariantBlock = () => {
@@ -1467,7 +1632,9 @@ export default function ProductForm({ product, categories, animeCategories = [],
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Product Price *</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">
+              Product Price {productVariants.length > 0 ? "*" : "(optional)"}
+            </label>
             <input
               type="number"
               min="0"
@@ -1807,7 +1974,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
             <div>
               <label className="block text-sm font-semibold mb-1" style={{ color: "var(--foreground)" }}>
-                Variant Type
+                Variant Type <span className="font-normal text-gray-500">(optional)</span>
               </label>
               <select
                 value={variantMode}
@@ -1831,7 +1998,52 @@ export default function ProductForm({ product, categories, animeCategories = [],
           </div>
 
           {productVariants.length === 0 ? (
-            <p className="text-sm text-gray-500">No product variants added yet.</p>
+            <div className="space-y-3">
+              <p className="text-sm text-gray-500">
+                No variants yet. Save with name, category, and price, or upload product images below. Use{" "}
+                <span className="font-medium">Add New Product Variant</span> when you need colours and sizes.
+              </p>
+              <div>
+                <label className="block text-sm font-semibold mb-1" style={{ color: "var(--foreground)" }}>
+                  Product images
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => {
+                    handleSimpleImagesChange(e.target.files);
+                    e.target.value = "";
+                  }}
+                  className="block w-full text-sm text-gray-600"
+                />
+              </div>
+              {(simpleImagePreviews.length > 0 || existingImages.length > 0) && (
+                <AdminSortableImageGallery
+                  galleryOrder={resolveGalleryOrder(simpleGalleryOrder, existingImages, simpleNewImages)}
+                  onGalleryOrderChange={(order) => {
+                    const {
+                      existingUrls,
+                      newFiles,
+                      galleryOrder: nextOrder,
+                    } = materializeGalleryOrder(order, existingImages, simpleNewImages);
+                    setExistingImages(existingUrls);
+                    setSimpleNewImages(newFiles);
+                    setSimpleImagePreviews(reorderImagePreviews(newFiles, simpleNewImages, simpleImagePreviews));
+                    setSimpleGalleryOrder(nextOrder);
+                  }}
+                  resolveSrc={(entry) =>
+                    entry.kind === "existing"
+                      ? existingImages[entry.index]
+                      : simpleImagePreviews[entry.index]
+                  }
+                  onRemoveEntry={(entry) => {
+                    if (entry.kind === "existing") removeSimpleExistingImage(entry.index);
+                    else removeSimpleNewImage(entry.index);
+                  }}
+                />
+              )}
+            </div>
           ) : (
             <div className="space-y-4">
               {productVariants.map((variant, vIndex) => (

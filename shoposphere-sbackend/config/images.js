@@ -1,6 +1,6 @@
 export const IMAGE_CONFIG = {
   // Pre-Sharp Multer limit (raw upload from browser)
-  maxUploadBytes: 10 * 1024 * 1024, // 10 MB
+  maxUploadBytes: 25 * 1024 * 1024, // 25 MB (Sharp/WebP compresses before storage)
 
   // Post-Sharp canonical WebP stored on Cloudinary
   maxCanonicalBytes: 800 * 1024, // 800 KB

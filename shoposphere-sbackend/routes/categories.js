@@ -8,6 +8,7 @@ import {
   filterBrowsableShopCategories,
   isHiddenFromShopBrowse,
   sortBrowsableCategories,
+  dedupeCategoriesBySlug,
 } from "../utils/categoryBrowse.js";
 
 const router = express.Router();
@@ -52,6 +53,39 @@ const activeChildrenInclude = {
   },
 };
 
+const activeAnimeChildrenInclude = {
+  children: {
+    where: { isActive: true },
+    orderBy: [{ order: "asc" }, { name: "asc" }],
+  },
+};
+
+async function loadAnimeSubcategoriesByParentSlug(slug) {
+  const parent = await prisma.animeCategory.findFirst({
+    where: { slug, parentId: null, isActive: true },
+  });
+  if (!parent) return { parent: null, subCategories: [] };
+  const subCategories = await prisma.animeCategory.findMany({
+    where: { parentId: parent.id, isActive: true },
+    orderBy: [{ order: "asc" }, { name: "asc" }],
+  });
+  return { parent, subCategories };
+}
+
+function mapAnimeChildToBrowseChild(child) {
+  return {
+    id: 100000 + child.id,
+    animeCategoryId: child.id,
+    isAnimeCategory: true,
+    name: child.name,
+    slug: child.slug,
+    imageUrl: child.imageUrl,
+    order: child.order,
+    isActive: child.isActive,
+    parentId: child.parentId,
+  };
+}
+
 // Get all categories (public) - Cached for 5 minutes
 router.get("/", cacheMiddleware(5 * 60 * 1000), async (req, res) => {
   try {
@@ -74,6 +108,7 @@ router.get("/", cacheMiddleware(5 * 60 * 1000), async (req, res) => {
       includeAnime
         ? prisma.animeCategory.findMany({
             where: { isActive: true, parentId: null },
+            include: activeAnimeChildrenInclude,
             orderBy: [{ order: "asc" }, { name: "asc" }],
           })
         : Promise.resolve([]),
@@ -125,6 +160,7 @@ router.get("/", cacheMiddleware(5 * 60 * 1000), async (req, res) => {
         order: 100 + (ac.order || 0),
         createdAt: ac.createdAt,
         updatedAt: ac.updatedAt,
+        children: (ac.children || []).map(mapAnimeChildToBrowseChild),
         _count: {
           products: count,
         },
@@ -134,10 +170,11 @@ router.get("/", cacheMiddleware(5 * 60 * 1000), async (req, res) => {
     const frameSeries = forAdmin
       ? formattedAnimeCategories
       : formattedAnimeCategories.filter((c) => !isHiddenFromShopBrowse(c));
+    const mergedBrowse = dedupeCategoriesBySlug([...browsableShop, ...frameSeries]);
     res.json(
       forAdmin
         ? [...categories, ...formattedAnimeCategories]
-        : sortBrowsableCategories([...browsableShop, ...frameSeries])
+        : sortBrowsableCategories(mergedBrowse)
     );
   } catch (error) {
     console.error("Error fetching categories:", error);
@@ -160,10 +197,20 @@ router.get("/subcategories/:slug", async (req, res) => {
       return res.json({ parent: null, subCategories: [] });
     }
 
-    const subCategories = await prisma.category.findMany({
+    let subCategories = await prisma.category.findMany({
       where: { parentId: parent.id, isActive: true },
       orderBy: [{ order: "asc" }, { name: "asc" }],
     });
+
+    if (subCategories.length === 0) {
+      const anime = await loadAnimeSubcategoriesByParentSlug(req.params.slug);
+      if (anime.subCategories.length > 0) {
+        return res.json({
+          parent: parent || anime.parent,
+          subCategories: anime.subCategories,
+        });
+      }
+    }
 
     res.json({ parent, subCategories });
   } catch (error) {
@@ -206,7 +253,39 @@ router.get("/by-slug/:slug", async (req, res) => {
     }
 
     if (!category) {
+      const animeOnly = await prisma.animeCategory.findFirst({
+        where: {
+          slug: req.params.slug,
+          parentId: null,
+          isActive: true,
+        },
+        include: activeAnimeChildrenInclude,
+      });
+      if (animeOnly) {
+        return res.json({
+          id: 100000 + animeOnly.id,
+          animeCategoryId: animeOnly.id,
+          isAnimeCategory: true,
+          name: animeOnly.name,
+          slug: animeOnly.slug,
+          imageUrl: animeOnly.imageUrl,
+          order: animeOnly.order,
+          isActive: animeOnly.isActive,
+          parentId: null,
+          children: (animeOnly.children || []).map(mapAnimeChildToBrowseChild),
+        });
+      }
       return res.status(404).json({ message: "Category not found" });
+    }
+
+    if (!category.children || category.children.length === 0) {
+      const anime = await loadAnimeSubcategoriesByParentSlug(req.params.slug);
+      if (anime.subCategories.length > 0) {
+        category = {
+          ...category,
+          children: anime.subCategories.map(mapAnimeChildToBrowseChild),
+        };
+      }
     }
 
     res.json(category);

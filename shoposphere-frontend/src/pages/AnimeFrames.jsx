@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useMemo } from "react";
-import { useSearchParams, useParams, useNavigate, useLocation } from "react-router-dom";
-import { shuffleArray } from "../utils/shuffle";
+import { useSearchParams, useParams, useNavigate } from "react-router-dom";
+import { shuffleOrRestoreOrder } from "../utils/shuffle";
 import { API } from "../api";
 import ProductCard, { ProductCardSkeleton } from "../components/ProductCard";
 import { isCustomizeYourOwnFrameProduct } from "../utils/customFrameProduct";
@@ -37,7 +37,6 @@ export default function AnimeFrames() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { categorySlug, subSlug } = useParams();
   const navigate = useNavigate();
-  const location = useLocation();
   const [products, setProducts] = useState([]);
   const [banners, setBanners] = useState([]);
   const [selectedSeries, setSelectedSeries] = useState("All Series");
@@ -83,57 +82,47 @@ export default function AnimeFrames() {
     setParentCategoryReady(false);
 
     (async () => {
+      const applyParent = (data, type) => {
+        if (cancelled || !data?.id) return false;
+        setMainParent({
+          type,
+          slug: data.slug,
+          name: data.name,
+          imageUrl: data.imageUrl,
+          children: data.children || [],
+        });
+        setSelectedSeries(data.name);
+        setSelectedSeriesSlug(data.slug);
+        if (subSlug) {
+          setSelectedSubSlug(subSlug);
+          const match = (data.children || []).find(
+            (c) => (c.slug || "").toLowerCase() === subSlug.toLowerCase()
+          );
+          setSelectedSubName(match?.name || slugToTitle(subSlug));
+        } else {
+          setSelectedSubSlug("");
+          setSelectedSubName("");
+        }
+        return true;
+      };
+
+      const animeRes = await fetch(
+        `${API}/anime-categories/by-slug/${encodeURIComponent(categorySlug)}`
+      );
+      if (animeRes.ok) {
+        const data = await animeRes.json();
+        if (applyParent(data, "anime")) return;
+      }
+
       const shopRes = await fetch(`${API}/categories/by-slug/${encodeURIComponent(categorySlug)}`);
       if (shopRes.ok) {
         const data = await shopRes.json();
-        if (!cancelled && data?.id) {
-          setMainParent({
-            type: "shop",
-            slug: data.slug,
-            name: data.name,
-            imageUrl: data.imageUrl,
-            children: data.children || [],
-          });
-          setSelectedSeries(data.name);
-          setSelectedSeriesSlug(data.slug);
-          if (subSlug) {
-            setSelectedSubSlug(subSlug);
-            const match = (data.children || []).find(
-              (c) => (c.slug || "").toLowerCase() === subSlug.toLowerCase()
-            );
-            setSelectedSubName(match?.name || slugToTitle(subSlug));
-          } else {
-            setSelectedSubSlug("");
-            setSelectedSubName("");
-          }
-          return;
-        }
-      }
-
-      const animeRes = await fetch(`${API}/anime-categories/by-slug/${encodeURIComponent(categorySlug)}`);
-      if (animeRes.ok) {
-        const data = await animeRes.json();
-        if (!cancelled && data?.id) {
-          setMainParent({
-            type: "anime",
-            slug: data.slug,
-            name: data.name,
-            imageUrl: data.imageUrl,
-            children: data.children || [],
-          });
-          setSelectedSeries(data.name);
-          setSelectedSeriesSlug(data.slug);
-          if (subSlug) {
-            setSelectedSubSlug(subSlug);
-            const match = (data.children || []).find(
-              (c) => (c.slug || "").toLowerCase() === subSlug.toLowerCase()
-            );
-            setSelectedSubName(match?.name || slugToTitle(subSlug));
-          } else {
-            setSelectedSubSlug("");
-            setSelectedSubName("");
-          }
-          return;
+        if (data?.id) {
+          const parentType =
+            data.isAnimeCategory || (data.children || []).some((c) => c.isAnimeCategory)
+              ? "anime"
+              : "shop";
+          if (applyParent(data, parentType)) return;
         }
       }
 
@@ -164,9 +153,12 @@ export default function AnimeFrames() {
 
   useEffect(() => {
     document.title = "Frames | Descko";
+    const orderKey = `descko_frames_${categorySlug || FRAMES_LANDING_CATEGORY_SLUG}_${subSlug || "all"}`;
     fetch(`${API}/anime-frames`)
       .then((res) => res.json())
-      .then((data) => setProducts(shuffleArray(Array.isArray(data) ? data : [])))
+      .then((data) =>
+        setProducts(shuffleOrRestoreOrder(Array.isArray(data) ? data : [], orderKey))
+      )
       .catch((err) => {
         console.error("Failed to load frames:", err);
         setProducts([]);
@@ -176,11 +168,7 @@ export default function AnimeFrames() {
     return () => {
       document.title = "Descko | Premium Gifts & Merchandise";
     };
-  }, []);
-
-  useEffect(() => {
-    setProducts((prev) => (prev.length > 1 ? shuffleArray(prev) : prev));
-  }, [location.key]);
+  }, [categorySlug, subSlug]);
 
   const bannerCategorySlug = categorySlug || FRAMES_LANDING_CATEGORY_SLUG;
 
