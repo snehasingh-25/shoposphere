@@ -1,5 +1,6 @@
 import { DEFAULT_HARDPRINT_VIDEO_URL } from "../constants/hardprintVideo";
 import { buildImageOrderSubmitPayload, resolveGalleryOrder } from "./adminGalleryOrder";
+import { resolveSubmitCategoryIds } from "./adminCategoryIds";
 
 export const DEFAULT_FRAME_RETURN_EXCHANGE =
   "7-Day Safe Delivery & Replacement Guarantee. If your frame arrives damaged or with any acrylic flaw, we provide instant free replacement.";
@@ -76,6 +77,7 @@ export function buildAnimeFrameFormData({
   removeBeforeImage,
   removeAfterImage,
   selectedCategories,
+  browsableCategories = [],
 }) {
   const fd = new FormData();
   fd.append("name", formData.name.trim());
@@ -135,9 +137,7 @@ export function buildAnimeFrameFormData({
 
   fd.append("sizes", JSON.stringify(frameSizes));
 
-  const shopCategoryIds = (selectedCategories || [])
-    .map((id) => Number(id))
-    .filter((id) => Number.isFinite(id) && id > 0 && id < 100000);
+  const shopCategoryIds = resolveSubmitCategoryIds(selectedCategories || [], browsableCategories);
   if (shopCategoryIds.length) {
     fd.append("categoryIds", JSON.stringify(shopCategoryIds));
   }

@@ -29,10 +29,21 @@ import {
   isMagicJewelleryCategory,
   productBelongsToMagicJewellery,
 } from "../../utils/frameCategoryHero";
+import { resolveSubmitCategoryIds } from "../../utils/adminCategoryIds";
 
 // Treat as "edit" only when product has a valid id (duplicate passes product with id null/undefined)
 const isEditProduct = (p) => p && (p.id != null && p.id !== "");
 const SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "XXL"];
+/** Single-SKU label when jewellery (or similar) has no apparel sizes selected. */
+const DEFAULT_COLOR_ONLY_SIZE = "ONE SIZE";
+
+function sizeLabelsForVariantBlock(block, { allowDefaultSize = false } = {}) {
+  const stocks = block.sizeStocks || {};
+  const selected = Object.keys(stocks).filter((size) => Object.prototype.hasOwnProperty.call(stocks, size));
+  if (selected.length > 0) return selected;
+  if (allowDefaultSize) return [DEFAULT_COLOR_ONLY_SIZE];
+  return [];
+}
 
 function emptyHighlightFormFields() {
   return {
@@ -386,7 +397,10 @@ export default function ProductForm({ product, categories, animeCategories = [],
           });
         }
         const normalizedSize = String(v?.sizeLabel || "").trim().toUpperCase();
-        if (normalizedSize && SIZE_OPTIONS.includes(normalizedSize)) {
+        if (
+          normalizedSize &&
+          (SIZE_OPTIONS.includes(normalizedSize) || normalizedSize === DEFAULT_COLOR_ONLY_SIZE)
+        ) {
           grouped.get(key).sizeStocks[normalizedSize] = String(v?.stock ?? 0);
         }
       }
@@ -491,7 +505,10 @@ export default function ProductForm({ product, categories, animeCategories = [],
                   .filter((v) => v?.colorId === c.id)
                   .forEach((v) => {
                     const size = String(v?.sizeLabel || "").trim().toUpperCase();
-                    if (size && SIZE_OPTIONS.includes(size)) {
+                    if (
+                      size &&
+                      (SIZE_OPTIONS.includes(size) || size === DEFAULT_COLOR_ONLY_SIZE)
+                    ) {
                       sizeStocks[size] = String(v?.stock ?? 0);
                     }
                   });
@@ -604,6 +621,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
         removeBeforeImage,
         removeAfterImage,
         selectedCategories,
+        browsableCategories,
       });
 
       const isFrameEdit = isEdit && product?.isAnimeFrame;
@@ -641,9 +659,9 @@ export default function ProductForm({ product, categories, animeCategories = [],
       return;
     }
 
-    const shopCategoryIds = selectedCategories.filter((id) => Number(id) > 0 && Number(id) < 100000);
+    const shopCategoryIds = resolveSubmitCategoryIds(selectedCategories, browsableCategories);
     if (shopCategoryIds.length === 0) {
-      toast.error("Please select at least one shop category (e.g. Unisex Tees)");
+      toast.error("Please select at least one category from the list above");
       return;
     }
     
@@ -671,13 +689,15 @@ export default function ProductForm({ product, categories, animeCategories = [],
         toast.error(`Please upload images for color "${block.colorName}"`);
         return;
       }
-      const selectedSizes = Object.keys(block.sizeStocks || {});
-      if (selectedSizes.length === 0) {
+      const selectedSizes = sizeLabelsForVariantBlock(block, {
+        allowDefaultSize: hasMagicJewelleryContext,
+      });
+      if (!hasMagicJewelleryContext && selectedSizes.length === 0) {
         toast.error(`Please select at least one size for color "${block.colorName}"`);
         return;
       }
       for (const size of selectedSizes) {
-        const stockValue = Math.max(0, parseInt(block.sizeStocks[size], 10) || 0);
+        const stockValue = Math.max(0, parseInt(block.sizeStocks?.[size], 10) || 0);
         if (!Number.isFinite(stockValue) || stockValue < 0) {
           toast.error(`Invalid stock value for ${block.colorName} - ${size}`);
           return;
@@ -723,7 +743,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
       // Categories - send as array
       formDataToSend.append(
         "categoryIds",
-        JSON.stringify(selectedCategories.filter((id) => Number(id) > 0 && Number(id) < 100000))
+        JSON.stringify(shopCategoryIds)
       );
       
       formDataToSend.append(
@@ -775,7 +795,9 @@ export default function ProductForm({ product, categories, animeCategories = [],
 
       const variantsPayload = [];
       for (const b of productVariants) {
-        const selectedSizes = Object.keys(b.sizeStocks || {});
+        const selectedSizes = sizeLabelsForVariantBlock(b, {
+          allowDefaultSize: hasMagicJewelleryContext,
+        });
         for (const sizeLabel of selectedSizes) {
           variantsPayload.push({
             colorKey: b.id,
@@ -783,7 +805,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
             sizeLabel,
             price: parseFloat(formData.price) || 0,
             originalPrice: formData.originalPrice != null && formData.originalPrice !== "" ? parseFloat(formData.originalPrice) : null,
-            stock: Math.max(0, parseInt(b.sizeStocks[sizeLabel], 10) || 0),
+            stock: Math.max(0, parseInt(b.sizeStocks?.[sizeLabel], 10) || 0),
             sku: null,
           });
         }
@@ -881,6 +903,7 @@ export default function ProductForm({ product, categories, animeCategories = [],
         product,
         selectedCategories,
         categories,
+        isAnimeFrame: Boolean(product?.isAnimeFrame) || hasMagicJewelleryContext,
       });
       dispatchOptimisticSave(optimistic, isEdit, savePromise);
     } catch (error) {
@@ -1974,7 +1997,14 @@ export default function ProductForm({ product, categories, animeCategories = [],
                       )}
 
                       <div className="border rounded-lg p-3" style={{ borderColor: "var(--border)", backgroundColor: "var(--muted)" }}>
-                        <label className="text-xs font-semibold text-gray-700 block mb-2">Available Sizes</label>
+                        <label className="text-xs font-semibold text-gray-700 block mb-2">
+                          Available Sizes{hasMagicJewelleryContext ? " (optional)" : ""}
+                        </label>
+                        {hasMagicJewelleryContext ? (
+                          <p className="text-[11px] mb-2" style={{ color: "var(--muted)" }}>
+                            Leave unchecked for a single SKU per colour ({DEFAULT_COLOR_ONLY_SIZE}).
+                          </p>
+                        ) : null}
                         <div className="grid grid-cols-6 sm:grid-cols- md:grid-cols-12 gap-2">
                           {SIZE_OPTIONS.map((size) => {
                             const checked = Object.prototype.hasOwnProperty.call(variant.sizeStocks || {}, size);

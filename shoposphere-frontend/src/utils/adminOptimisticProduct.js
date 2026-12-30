@@ -17,6 +17,7 @@ export function buildOptimisticShopProduct({
   product,
   selectedCategories,
   categories = [],
+  isAnimeFrame = false,
 }) {
   const primary = firstVariantWithImages(productVariants);
   const existing = (primary?.existingImages || []).filter(Boolean);
@@ -38,7 +39,7 @@ export function buildOptimisticShopProduct({
     badge: formData.badge || null,
     isNew: Boolean(formData.isNew),
     isTrending: Boolean(formData.isTrending),
-    isAnimeFrame: Boolean(product?.isAnimeFrame),
+    isAnimeFrame: Boolean(product?.isAnimeFrame) || Boolean(isAnimeFrame),
     isActive: true,
     images: imageUrls,
     categories: categoryLabels.map((name) => ({ category: { name } })),

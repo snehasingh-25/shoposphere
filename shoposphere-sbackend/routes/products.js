@@ -19,6 +19,7 @@ import {
   toJsonTextField,
 } from "../utils/jsonDb.js";
 import { alignImageMetasToUrls, resolveOrderedImageUrls } from "../utils/productImageOrder.js";
+import { resolveProductCategoryIds } from "../utils/resolveProductCategoryIds.js";
 
 const router = express.Router();
 const COLOR_UPLOAD_TOKEN_PREFIX = "__COLOR_UPLOAD_";
@@ -717,9 +718,12 @@ router.post("/", requireRole("admin"), uploadProductMedia, async (req, res) => {
     const imagesMeta = alignImageMetasToUrls(imageUrls, [], [], newMetaByUrl);
 
     const categoryIdsArray = parseJsonArray(categoryIds);
-    const categoryIdsNumeric = categoryIdsArray
-      .map((id) => Number(id))
-      .filter((id) => Number.isFinite(id) && id > 0);
+    const categoryIdsNumeric = await resolveProductCategoryIds(categoryIdsArray);
+    if (categoryIdsArray.length > 0 && categoryIdsNumeric.length === 0) {
+      return res.status(400).json({
+        error: "One or more selected categories are invalid. Refresh the page and select categories again.",
+      });
+    }
     if (categoryIdsNumeric.length) {
       const found = await prisma.category.findMany({
         where: { id: { in: categoryIdsNumeric } },
@@ -1004,6 +1008,7 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
     }
 
     const categoryIdsArray = parseJsonArray(categoryIds);
+    const categoryIdsNumeric = await resolveProductCategoryIds(categoryIdsArray);
     const productId = Number(req.params.id);
     const hardprintFields = hardprintFieldsFromRequest({
       showHardprintVideo,
@@ -1065,7 +1070,7 @@ router.put("/:id", requireRole("admin"), uploadProductMedia, async (req, res) =>
               }
             : {}),
           categories: {
-            create: categoryIdsArray.map((categoryId) => ({
+            create: categoryIdsNumeric.map((categoryId) => ({
               categoryId: Number(categoryId),
             })),
           },

@@ -14,6 +14,7 @@ import {
   toJsonTextField,
 } from "../utils/jsonDb.js";
 import { alignImageMetasToUrls, resolveOrderedImageUrls } from "../utils/productImageOrder.js";
+import { resolveProductCategoryIds } from "../utils/resolveProductCategoryIds.js";
 import { attachReviewStatsToProducts, withReviewStats, getReviewStatsMap } from "../utils/reviewStats.js";
 
 const router = express.Router();
@@ -34,10 +35,11 @@ async function assertShopCategoryIdsExist(categoryIds) {
 
 /** Merge shop category links; always keeps the internal anime-frames category when present. */
 async function syncFrameShopCategories(productId, categoryIdsRaw, animeCatId) {
-  const extraIds = parseJsonArray(categoryIdsRaw)
+  const parsed = parseJsonArray(categoryIdsRaw)
     .map((id) => Number(id))
     .filter((id) => Number.isFinite(id) && id > 0);
-  const unique = new Set(extraIds);
+  const resolved = await resolveProductCategoryIds(parsed);
+  const unique = new Set(resolved);
   if (animeCatId) unique.add(Number(animeCatId));
 
   await assertShopCategoryIdsExist([...unique]);
